@@ -12,7 +12,7 @@ import { IoMdClose } from "react-icons/io";
 // Link component is used for navigation between different routes in a React application. It allows users to navigate to different pages without reloading the entire page, providing a smoother user experience. The Link component is part of the react-router-dom library and is commonly used in single-page applications (SPAs) built with React.
 
 const Navbar = () => {
-  // these varaible is used to open cart drawer and hamburger(mobile) when the user click on icon and close it when the user click on the close button or icon.
+  // these variable is used to open cart drawer and hamburger(mobile) when the user click on icon and close it when the user click on the close button or icon.
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
 
@@ -38,7 +38,7 @@ const Navbar = () => {
         {/* Center Navigation Links */}
         <div className="hidden md:flex space-x-6">
           <Link
-            to="#"
+            to="/collections/all"
             className="text-gray-700 hover:text-black text-sm font-medium uppercase"
           >
             Men
