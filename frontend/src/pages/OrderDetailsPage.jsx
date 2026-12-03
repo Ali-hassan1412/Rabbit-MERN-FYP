@@ -111,7 +111,7 @@ const OrderDetailsPage = () => {
                       <img
                         src={item.image}
                         alt={item.name}
-                        className="w-12 h-12 object-cover rounded-lg mr-4"
+                        className="w-12 h-12 object-cover rounded-lg mr-4 hidden sm:block"
                       />
                       <Link
                         to={`/product/${item.productId}`}
