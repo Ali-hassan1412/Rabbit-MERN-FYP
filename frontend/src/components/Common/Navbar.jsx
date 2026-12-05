@@ -65,6 +65,12 @@ const Navbar = () => {
 
         {/* Right Icons */}
         <div className="flex items-center space-x-4">
+          <Link
+            to="/admin"
+            className="block px-2 py-1 rounded text-sm border border-gray-200 hover:bg-gray-100"
+          >
+            Admin
+          </Link>
           <Link to="/profile" className="hover:text-black">
             <HiOutlineUser className="h-6 w-6 text-gray-700" />
           </Link>
