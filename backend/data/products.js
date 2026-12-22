@@ -18,11 +18,11 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=39",
+        url: "https://kiabi.com.mt/cdn/shop/products/ZQ062_1_ZC4.jpg?v=1683043535&width=1946",
         altText: "Classic Oxford Button-Down Shirt Front View",
       },
       {
-        url: "https://picsum.photos/500/500?random=40",
+        url: "https://www.charchaand.com/cdn/shop/files/AC2I4497_482c8c28-500f-4da4-9fa3-dc8e5ba9e154.jpg?v=1701411440",
         altText: "Classic Oxford Button-Down Shirt Back View",
       },
     ],
@@ -46,11 +46,11 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=41",
+        url: "https://kiabi.com.mt/cdn/shop/products/ZQ062_1_ZC4.jpg?v=1683043535&width=1946",
         altText: "Slim-Fit Stretch Shirt Front View",
       },
       {
-        url: "https://picsum.photos/500/500?random=42",
+        url: "https://www.nautanky.com/cdn/shop/files/9000000936.23336.webp?v=1728302825&width=1946",
         altText: "Slim-Fit Stretch Shirt Back View",
       },
     ],
@@ -74,11 +74,11 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=43",
+        url: "https://images-static.nykaa.com/media/catalog/product/5/d/5d3207eHLSH014705_1.jpg?tr=w-500",
         altText: "Casual Denim Shirt Front View",
       },
       {
-        url: "https://picsum.photos/500/500?random=44",
+        url: "https://www.gasjeans.com/cdn/shop/files/04_Carosello_04.jpg?v=1739779317&width=1080",
         altText: "Casual Denim Shirt Back View",
       },
     ],
@@ -102,11 +102,11 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=45",
+        url: "https://houseofkoala.com/cdn/shop/files/5_5d775d03-22fd-4143-8dd4-daf876157b6c.png?v=1777443132&width=1080",
         altText: "Printed Resort Shirt Front View",
       },
       {
-        url: "https://picsum.photos/500/500?random=1",
+        url: "https://www.nautanky.com/cdn/shop/files/9000000936.23336.webp?v=1728302825&width=1946",
         altText: "Printed Resort Shirt Back View",
       },
     ],
@@ -130,11 +130,11 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=47",
+        url: "https://www.charchaand.com/cdn/shop/files/AC2I4497_482c8c28-500f-4da4-9fa3-dc8e5ba9e154.jpg?v=1701411440",
         altText: "Slim-Fit Easy-Iron Shirt Front View",
       },
       {
-        url: "https://picsum.photos/500/500?random=2",
+        url: "https://kiabi.com.mt/cdn/shop/products/ZQ062_1_ZC4.jpg?v=1683043535&width=1946",
         altText: "Slim-Fit Easy-Iron Shirt Front View",
       },
     ],
@@ -158,11 +158,11 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=3",
+        url: "https://assets.myntassets.com/h_200%2Cw_200%2Cc_fill%2Cg_auto/h_1440%2Cq_75%2Cw_1080/v1/assets/images/23772126/2023/7/19/3b350976-842f-4785-ad92-55f59045016c1689779062974HIGHLANDERMenMulticolouredStripedHenleyNeckPocketsSlimFitT-s1.jpg",
         altText: "Polo T-Shirt Front View",
       },
       {
-        url: "https://picsum.photos/500/500?random=4",
+        url: "https://wewear.in/cdn/shop/files/LightYellowMV.jpg?v=1747468383",
         altText: "Polo T-Shirt Back View",
       },
     ],
@@ -186,7 +186,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=5",
+        url: "https://lmno.co.in/cdn/shop/collections/amuse_5.webp?v=1754133178&width=3840",
         altText: "Oversized Graphic T-Shirt Front View",
       },
     ],
@@ -210,7 +210,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=6",
+        url: "https://assets.myntassets.com/h_200%2Cw_200%2Cc_fill%2Cg_auto/h_1440%2Cq_75%2Cw_1080/v1/assets/images/23772126/2023/7/19/3b350976-842f-4785-ad92-55f59045016c1689779062974HIGHLANDERMenMulticolouredStripedHenleyNeckPocketsSlimFitT-s1.jpg",
         altText: "Regular-Fit Henley Shirt Front View",
       },
     ],
@@ -234,7 +234,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=7",
+        url: "https://us.url-clothing.com/cdn/shop/files/baselayer-top-how-high-mens-570999.jpg?v=1725895822",
         altText: "Long-Sleeve Thermal Tee Front View",
       },
     ],
@@ -258,7 +258,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=8",
+        url: "https://wewear.in/cdn/shop/files/LightYellowMV.jpg?v=1747468383",
         altText: "V-Neck Classic T-Shirt Front View",
       },
     ],
@@ -282,7 +282,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=9",
+        url: "https://media.gq.com/photos/6560cf44b944ed292bebdb74/3%3A2/w_1686%2Ch_1124%2Cc_limit/lululemonpants.jpg",
         altText: "Slim Fit Joggers Front View",
       },
     ],
@@ -306,7 +306,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=10",
+        url: "https://houseofkoala.com/cdn/shop/files/9_c66b12f3-68b0-4801-a74e-2933113102cd.jpg?v=1751606561&width=4169",
         altText: "Cargo Joggers Front View",
       },
     ],
@@ -330,7 +330,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=11",
+        url: "https://format.creatorcdn.com/ac38afe7-d2ad-48c6-a31e-66bf30f5c7ca/0/0/0/0%2C0%2C2661%2C3326%2C760%2C950/0-0-0/cf14646c-893c-4e85-9033-35498a51f1fc/1/2/OJV_-_ChedUzor_-_ReVamp_-_9x_-_Mar2021.jpg?fjkss=exp%3D1974032864~hmac%3D06788d106b3fec837b5c063b0a1e199f26ade7fd1baa9920786b55b645e6dcf6",
         altText: "Tapered Sweatpants Front View",
       },
     ],
@@ -354,7 +354,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=12",
+        url: "https://www.gasjeans.com/cdn/shop/files/04_Carosello_04.jpg?v=1739779317&width=1080",
         altText: "Denim Jeans Front View",
       },
     ],
@@ -378,7 +378,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=13",
+        url: "https://bonobos-contentful.imgix.net/1zbm708fksg8/6MHO3biF2wWelMscjWGyvY/a88f0548b6367d1a872660f4b749b996/SEP-HP-Program-Tile-1-Desktop.jpg?auto=format&cs=srgb&fit=clip&q=75&w=1920",
         altText: "Chino Pants Front View",
       },
     ],
@@ -402,7 +402,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=14",
+        url: "https://www.sportsdirect.com/images/marketing/adi-new-mens-cat-767x767.jpg",
         altText: "Track Pants Front View",
       },
     ],
@@ -426,7 +426,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=15",
+        url: "https://media.gq-magazine.co.uk/photos/62838146ca1d1767bf0f9e7b/1%3A1/w_775%2Cc_limit/GQ_JUNE_SOCIAL_ONLINE_CROPS_AustinButler_Header.jpg",
         altText: "Slim Fit Trousers Front View",
       },
     ],
@@ -450,7 +450,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=16",
+        url: "https://houseofkoala.com/cdn/shop/files/9_c66b12f3-68b0-4801-a74e-2933113102cd.jpg?v=1751606561&width=4169",
         altText: "Cargo Pants Front View",
       },
     ],
@@ -474,7 +474,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=17",
+        url: "https://format.creatorcdn.com/ac38afe7-d2ad-48c6-a31e-66bf30f5c7ca/0/0/0/0%2C0%2C2661%2C3326%2C760%2C950/0-0-0/cf14646c-893c-4e85-9033-35498a51f1fc/1/2/OJV_-_ChedUzor_-_ReVamp_-_9x_-_Mar2021.jpg?fjkss=exp%3D1974032864~hmac%3D06788d106b3fec837b5c063b0a1e199f26ade7fd1baa9920786b55b645e6dcf6",
         altText: "Relaxed Fit Sweatpants Front View",
       },
     ],
@@ -498,7 +498,7 @@ const products = [
     gender: "Men",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=18",
+        url: "https://www.charchaand.com/cdn/shop/files/AC2I4497_482c8c28-500f-4da4-9fa3-dc8e5ba9e154.jpg?v=1701411440",
         altText: "Formal Dress Pants Front View",
       },
     ],
@@ -522,7 +522,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=19",
+        url: "https://minisitios.ripley.cl/minisitios/estatico/rmoda/images/example/campana-color.jpg",
         altText: "High-Waist Skinny Jeans",
       },
     ],
@@ -546,7 +546,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=20",
+        url: "https://www.kantar.com/fr/-/media/project/kantar/france/inspiration/2024/insights/2024-12-luxe-et-jeunes-938034678.jpg",
         altText: "Wide-Leg Trousers Front View",
       },
     ],
@@ -570,7 +570,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=21",
+        url: "https://ssys.com/cdn/shop/files/IMG_9200_bae0f2cd-92e3-4ad8-a87d-0cd363749818_1500x.jpg?v=1745436365",
         altText: "Stretch Leggings Front View",
       },
     ],
@@ -594,7 +594,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=22",
+        url: "https://static.sayidaty.net/styles/1375_scale/public/2022-03/MAR05-72a.jpg",
         altText: "Pleated Midi Skirt Front View",
       },
     ],
@@ -618,7 +618,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=23",
+        url: "https://i.pinimg.com/736x/57/d6/3b/57d63b0e267850cf051f35e90fcff68e.jpg",
         altText: "Flared Palazzo Pants Front View",
       },
     ],
@@ -642,7 +642,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=24",
+        url: "https://storage.googleapis.com/lulu-fanatics/product/85288/1280/lululemon-stretch-high-rise-jogger-full-length-kelly-green-060997-452521.jpg",
         altText: "High-Rise Joggers Front View",
       },
     ],
@@ -666,7 +666,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=25",
+        url: "https://cdn11.bigcommerce.com/s-9e6a3/images/stencil/original/products/26132/445389/Orange-Shorts-2__90705.1654081312.jpg?c=2",
         altText: "Paperbag Waist Shorts Front View",
       },
     ],
@@ -690,7 +690,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=26",
+        url: "https://imagensblogs.nyc3.digitaloceanspaces.com/modafeminina/2023/06/05140424/Fotos-mulher-shorts-jeans-camiseta-branca-grafite-sandalia-oculos-icedcoffee.webp",
         altText: "Stretch Denim Shorts Front View",
       },
     ],
@@ -714,7 +714,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=27",
+        url: "https://www.kantar.com/fr/-/media/project/kantar/france/inspiration/2024/insights/2024-12-luxe-et-jeunes-938034678.jpg",
         altText: "Culottes Front View",
       },
     ],
@@ -738,7 +738,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=28",
+        url: "https://blenin.shop/cdn/shop/files/3_3f71c95c-5f59-4b34-a56a-7889cce287a2.png?crop=region&crop_height=1875&crop_left=0&crop_top=312&crop_width=1875&v=1761661734&width=1875",
         altText: "Classic Pleated Trousers Front View",
       },
     ],
@@ -762,7 +762,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=29",
+        url: "https://cf.shopee.co.th/file/24a95ee28dd68366824dbfa8181f0eb9",
         altText: "Knitted Cropped Top",
       },
     ],
@@ -786,7 +786,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=30",
+        url: "https://cdn11.bigcommerce.com/s-spcmhucm4n/content/images/CL-MegaMenu-Featured-Web.jpg",
         altText: "Boho Floral Blouse",
       },
     ],
@@ -810,7 +810,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=31",
+        url: "https://acdn-us.mitiendanube.com/stores/002/055/224/products/imagen-de-whatsapp-2025-08-05-a-las-09-07-04_78863916-850e253eb5c4ba1fb517544338138629-640-0.webp",
         altText: "Casual T-Shirt",
       },
     ],
@@ -834,7 +834,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=32",
+        url: "https://www.cumolondon.com/cdn/shop/collections/Off_Shoulder_Top_Mixed_1.jpg?crop=center&height=1200&v=1647533974&width=1200",
         altText: "Off-Shoulder Top",
       },
     ],
@@ -858,7 +858,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=33",
+        url: "https://images.tcdn.com.br/img/img_prod/1294312/regata_estampada_monize_10210_5_7fc4669ec01326aed7ecbe7246c3232f.jpg",
         altText: "Lace-Trimmed Cami Top",
       },
     ],
@@ -882,7 +882,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=34",
+        url: "https://cdn.shopify.com/s/files/1/0605/3743/8273/files/BlitzTitle-image1_480x480.jpg?v=1736204036",
         altText: "Graphic Print Tee",
       },
     ],
@@ -906,7 +906,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=35",
+        url: "https://98degreenorth.com/cdn/shop/collections/roundneck-sweaters.webp?v=1762268843&width=3840",
         altText: "Ribbed Long-Sleeve Top",
       },
     ],
@@ -930,7 +930,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=36",
+        url: "https://lesliemontecarlo.com/cdn/shop/files/IMG_9358.jpg?v=1744127408&width=1200",
         altText: "Ruffle-Sleeve Blouse",
       },
     ],
@@ -954,7 +954,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=37",
+        url: "https://i.etsystatic.com/38235445/r/il/455447/5628403842/il_fullxfull.5628403842_avrs.jpg",
         altText: "Classic Button-Up Shirt",
       },
     ],
@@ -978,7 +978,7 @@ const products = [
     gender: "Women",
     images: [
       {
-        url: "https://picsum.photos/500/500?random=38",
+        url: "https://cinderellasclosetboutique.com/cdn/shop/products/sit12032pinkred4.jpg?v=1675709530&width=1946",
         altText: "V-Neck Wrap Top",
       },
     ],

@@ -11,7 +11,7 @@ export const fetchUsers = createAsyncThunk("admin/fetchUsers", async () => {
       },
     },
   );
-  response.data;
+  return response.data;
 });
 
 // Add the create user action
@@ -48,7 +48,7 @@ export const updateUser = createAsyncThunk(
         },
       },
     );
-    response.data;
+    return response.data.user;
   },
 );
 
@@ -92,7 +92,7 @@ const adminSlice = createSlice({
       .addCase(updateUser.fulfilled, (state, action) => {
         const updatedUser = action.payload;
         const userIndex = state.users.findIndex(
-          (user) => user._id === updateUser._id,
+          (user) => user._id === updatedUser._id,
         );
         if (userIndex !== -1) {
           state.users[userIndex] = updatedUser;
