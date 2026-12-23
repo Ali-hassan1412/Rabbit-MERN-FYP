@@ -55,7 +55,10 @@ const OrderConfirmationPage = () => {
           {/* Ordered Items */}
           <div className="mb-20">
             {checkout.checkoutItems.map((item) => (
-              <div key={item.productId} className="flex items-center mb-4">
+              <div
+                key={`${item.productId}-${item.size}-${item.color}`}
+                className="flex items-center mb-4"
+              >
                 <img
                   src={item.image}
                   alt={item.name}
@@ -68,8 +71,13 @@ const OrderConfirmationPage = () => {
                   </p>
                 </div>
                 <div className="ml-auto text-right">
-                  <p className="text-md">Rs. {item.price}</p>
-                  <p className="text-sm text-gray-500">Qty: {item.quantity}</p>
+                  <p className="text-sm text-gray-500">
+                    Rs. {item.price?.toLocaleString()} &times; {item.quantity}
+                  </p>
+
+                  <p className="text-md font-medium">
+                    Rs. {(item.price * item.quantity).toLocaleString()}
+                  </p>
                 </div>
               </div>
             ))}
@@ -80,7 +88,11 @@ const OrderConfirmationPage = () => {
             {/* Payment Info */}
             <div>
               <h4 className="text-lg font-semibold mb-2 ">Payment</h4>
-              <p className="text-gray-600">PayPal</p>
+              <p className="text-gray-600">
+                {checkout.paymentMethod === "COD"
+                  ? "Cash on Delivery (COD)"
+                  : checkout.paymentMethod}
+              </p>
             </div>
 
             {/* Delivery Info */}

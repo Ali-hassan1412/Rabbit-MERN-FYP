@@ -50,6 +50,23 @@ export const fetchProductDetails = createAsyncThunk(
   },
 );
 
+// Async thunk to fetch product details for admin
+export const fetchAdminProductDetails = createAsyncThunk(
+  "products/fetchAdminProductDetails",
+  async (id) => {
+    const response = await axios.get(
+      `${import.meta.env.VITE_BACKEND_URL}/api/admin/products/${id}`,
+      {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("userToken")}`,
+        },
+      },
+    );
+
+    return response.data;
+  },
+);
+
 // Async thunk to update product
 export const updateProduct = createAsyncThunk(
   "products/updateProduct",
@@ -151,6 +168,20 @@ const productsSlice = createSlice({
         state.error = action.error.message;
       })
 
+      // Handle fetching admin product details
+      .addCase(fetchAdminProductDetails.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchAdminProductDetails.fulfilled, (state, action) => {
+        state.loading = false;
+        state.selectedProduct = action.payload;
+      })
+      .addCase(fetchAdminProductDetails.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.error.message;
+      })
+
       //   handle updating product
       .addCase(updateProduct.pending, (state) => {
         state.loading = true;
@@ -160,10 +191,13 @@ const productsSlice = createSlice({
         state.loading = false;
         const updatedProduct = action.payload;
         const index = state.products.findIndex(
-          (product) => product._id === updateProduct._id,
+          (product) => product._id === updatedProduct._id,
         );
         if (index !== -1) {
           state.products[index] = updatedProduct;
+        }
+        if (state.selectedProduct?._id === updatedProduct._id) {
+          state.selectedProduct = updatedProduct;
         }
       })
       .addCase(updateProduct.rejected, (state, action) => {

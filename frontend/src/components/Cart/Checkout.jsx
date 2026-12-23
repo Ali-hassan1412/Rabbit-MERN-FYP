@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import PayPalButton from "./PayPalButton";
 import { useDispatch, useSelector } from "react-redux";
 import { createCheckout } from "../../redux/slices/checkoutSlice";
@@ -12,6 +12,7 @@ const Checkout = () => {
   const { user } = useSelector((state) => state.auth);
 
   const [checkoutID, setCheckoutID] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState("COD");
   const [shippingAddress, setShippingAddress] = useState({
     firstName: "",
     lastName: "",
@@ -36,19 +37,23 @@ const Checkout = () => {
         createCheckout({
           checkoutItems: cart.products,
           shippingAddress,
-          paymentMethod: "Paypal",
+          paymentMethod,
           totalPrice: cart.totalPrice,
         }),
       );
       if (res.payload && res.payload._id) {
-        setCheckoutID(res.payload._id); // Set checkout ID if checkout was successful
+        if (paymentMethod === "COD") {
+          await handleFinalizeCheckout(res.payload._id);
+        } else {
+          setCheckoutID(res.payload._id); // Set checkout ID if checkout was successful
+        }
       }
     }
   };
 
   const handlePaymentSuccess = async (details) => {
     try {
-      const response = await axios.put(
+      await axios.put(
         `${import.meta.env.VITE_BACKEND_URL}/api/checkout/${checkoutID}/pay`,
         { paymentStatus: "paid", paymentDetails: details },
         {
@@ -66,8 +71,9 @@ const Checkout = () => {
 
   const handleFinalizeCheckout = async (checkoutID) => {
     try {
-      const response = await axios.post(
+      await axios.post(
         `${import.meta.env.VITE_BACKEND_URL}/api/checkout/${checkoutID}/finalize`,
+        {},
         {
           headers: {
             Authorization: `Bearer ${localStorage.getItem("userToken")}`,
@@ -220,13 +226,52 @@ const Checkout = () => {
               required
             />
           </div>
+
+          <div className="mb-6">
+            <h3 className="text-lg mb-3">Payment Method</h3>
+
+            <div className="space-y-3">
+              <label
+                className={`flex items-center gap-3 border p-3 rounded cursor-pointer transition-all duration-300 ${
+                  paymentMethod === "COD" ? "ring-1 ring-black" : ""
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="COD"
+                  checked={paymentMethod === "COD"}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                />
+                <span>Cash on Delivery (COD)</span>
+              </label>
+
+              <label
+                className={`flex items-center gap-3 border p-3 rounded cursor-pointer transition-all duration-300 ${
+                  paymentMethod === "PayPal" ? "ring-1 ring-black" : ""
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="PayPal"
+                  checked={paymentMethod === "PayPal"}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                />
+                <span>PayPal</span>
+              </label>
+            </div>
+          </div>
+
           <div className="mt-6">
             {!checkoutID ? (
               <button
                 type="submit"
                 className="w-full bg-black text-white py-3 rounded cursor-pointer"
               >
-                Continue to Payment
+                {paymentMethod === "COD"
+                  ? "Place an Order"
+                  : "Continue to Payment"}
               </button>
             ) : (
               <div>
@@ -243,29 +288,46 @@ const Checkout = () => {
       </div>
 
       {/* Right Section */}
-      <div className="bg-gray-50 p-6 rounded-lg">
+      <div className="bg-gray-50 p-6 rounded-lg border border-gray-200">
         <h3 className="text-lg mb-4">Order Summary</h3>
         <div className="border-t border-gray-300 py-4 mb-4">
           {cart.products.map((product, index) => (
             <div
               key={index}
-              className="flex items-start justify-between py-2 border-b border-gray-300"
+              className="flex items-start justify-between py-3 border-b border-gray-300"
             >
               <div className="flex items-start">
-                <img
-                  src={product.image}
-                  alt={product.name}
-                  className="w-20 h-24 object-cover mr-4"
-                />
+                <Link to={`/product/${product.productId}`}>
+                  <img
+                    src={product.image}
+                    alt={product.name}
+                    className="w-20 h-24 object-cover mr-4 cursor-pointer"
+                  />
+                </Link>
 
                 <div>
-                  <h3 className="text-md">{product.name}</h3>
+                  <Link
+                    to={`/product/${product.productId}`}
+                    className="hover:underline"
+                  >
+                    <h3 className="text-md font-medium">{product.name}</h3>
+                  </Link>
                   <p className="text-gray-500">Size: {product.size}</p>
                   <p className="text-gray-500">Color: {product.color}</p>
                   <p className="text-gray-500">Quantity: {product.quantity}</p>
                 </div>
               </div>
-              <p className="text-xl">Rs. {product.price?.toLocaleString()}</p>
+
+              <div className="text-right">
+                <p className="text-sm text-gray-500">Subtotal</p>
+                <p className="text-gray-500">
+                  Rs. {product.price?.toLocaleString()} &times;{" "}
+                  {product.quantity}
+                </p>
+                <p className="text-lg">
+                  Rs. {(product.price * product.quantity).toLocaleString()}
+                </p>
+              </div>
             </div>
           ))}
         </div>

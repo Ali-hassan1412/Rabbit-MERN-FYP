@@ -14,10 +14,10 @@ const Hero = () => {
             Vacation <br /> Ready
           </h1>
           <p className="text-sm tracking-tighter md:text-lg mb-6">
-            Explore our vacation-ready outfits with fast nationalwide shipping.
+            Explore our vacation-ready outfits with fast national wide shipping.
           </p>
           <Link
-            to="#"
+            to="/collections/all"
             className="bg-white text-gray-950 px-6 py-2 rounded-sm text-lg hover:bg-black hover:text-white transition-colors duration-500 ease-in-out"
           >
             Shop Now

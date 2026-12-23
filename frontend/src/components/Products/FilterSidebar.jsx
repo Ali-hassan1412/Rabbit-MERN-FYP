@@ -112,7 +112,7 @@ const FilterSidebar = () => {
   };
 
   return (
-    <div className="p-4 ">
+    <div className="p-4">
       <h3 className="text-xl font-medium text-gray-800 mb-4">Filters</h3>
 
       {/* Category Filter */}
@@ -126,7 +126,7 @@ const FilterSidebar = () => {
               value={category}
               onChange={handleFilterChange}
               checked={filters.category === category}
-              className="mr-2 h-4 w-4 text-blue-500 focus:ring-blue-400 border-gray-300"
+              className="mr-2 h-4 w-4 shrink-0 text-blue-500 focus:ring-blue-400 border-gray-300"
             />
             <span className="text-gray-700">{category}</span>
           </div>
@@ -144,7 +144,7 @@ const FilterSidebar = () => {
               value={gender}
               onChange={handleFilterChange}
               checked={filters.gender === gender}
-              className="mr-2 h-4 w-4 text-blue-500 focus:ring-blue-400 border-gray-300"
+              className="mr-2 h-4 w-4 shrink-0 text-blue-500 focus:ring-blue-400 border-gray-300"
             />
             <span className="text-gray-700">{gender}</span>
           </div>

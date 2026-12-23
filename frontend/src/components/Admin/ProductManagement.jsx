@@ -46,7 +46,12 @@ const ProductManagement = () => {
                   className="border-b border-gray-200 hover:bg-gray-50 cursor-pointer"
                 >
                   <td className="p-4 font-medium text-gray-900 whitespace-nowrap">
-                    {product.name}
+                    <Link
+                      to={`/product/${product._id}`}
+                      className="hover:underline transition"
+                    >
+                      {product.name}
+                    </Link>
                   </td>
                   <td className="p-4">Rs. {product.price}</td>
                   <td className="p-4">{product.sku}</td>

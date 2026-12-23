@@ -4,6 +4,7 @@ import {
   removeFromCart,
   updateCartItemQuantity,
 } from "../../redux/slices/cartSlice";
+import { Link } from "react-router-dom";
 
 const CartContents = ({ cart, userId, guestId }) => {
   const dispatch = useDispatch();
@@ -37,13 +38,20 @@ const CartContents = ({ cart, userId, guestId }) => {
           className="flex items-start justify-between py-4 border-b"
         >
           <div className="flex items-start">
-            <img
-              src={product.image}
-              alt={product.name}
-              className="w-20 h-24 object-cover mr-4 rounded"
-            />
+            <Link to={`/product/${product.productId}`}>
+              <img
+                src={product.image}
+                alt={product.name}
+                className="w-20 h-24 object-cover mr-4 rounded cursor-pointer"
+              />
+            </Link>
             <div>
-              <h3>{product.name}</h3>
+              <Link
+                to={`/product/${product.productId}`}
+                className="hover:underline"
+              >
+                <h3>{product.name}</h3>
+              </Link>
               <p className="text-sm text-gray-500">
                 Size: {product.size} | Color: {product.color}
               </p>
@@ -81,7 +89,7 @@ const CartContents = ({ cart, userId, guestId }) => {
             </div>
           </div>
           <div>
-            <p>Rs. {product.price.toLocaleString()}</p>
+            <p>Rs. {(product.price * product.quantity).toLocaleString()}</p>
             <button
               onClick={() =>
                 handleRemoveFromCart(

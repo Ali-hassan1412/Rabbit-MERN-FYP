@@ -41,6 +41,25 @@ const CollectionPage = () => {
     };
   }, []);
 
+  const gender = searchParams.get("gender");
+  const category = searchParams.get("category");
+
+  const getCollectionTitle = () => {
+    if (gender && category) {
+      return `${gender}'s ${category}`;
+    }
+
+    if (gender) {
+      return `${gender}'s Collection`;
+    }
+
+    if (category) {
+      return category;
+    }
+
+    return "All Collection";
+  };
+
   return (
     <div className="flex flex-col lg:flex-row">
       {/* mobile Filter Button */}
@@ -54,12 +73,14 @@ const CollectionPage = () => {
       {/* Filter Sidebar */}
       <div
         ref={sidebarRef}
-        className={`${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 z-50 left-0 w-64 bg-white overflow-y-auto transition-transform duration-300 lg:static lg:translate-x-0`}
+        className={`${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 z-50 left-0 w-64 bg-white overflow-y-auto transition-transform duration-300 lg:static lg:translate-x-0 lg:w-64 lg:shrink-0`}
       >
         <FilterSidebar />
       </div>
-      <div className="grow p-4">
-        <h2 className="text-2xl uppercase mb-4">All Collection</h2>
+      <div className="flex-1 min-w-0 p-4">
+        <h2 className="text-2xl uppercase font-semibold pl-3.5">
+          {getCollectionTitle()}
+        </h2>
 
         {/* Sort Options */}
         <SortOptions />

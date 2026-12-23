@@ -14,13 +14,16 @@ const Home = () => {
   const dispatch = useDispatch();
   const { products, loading, error } = useSelector((state) => state.products);
   const [bestSellerProduct, setBestSellerProduct] = useState(null);
+  const [featuredProducts, setFeaturedProducts] = useState([]);
+  const [featuredLoading, setFeaturedLoading] = useState(true);
+  const [featuredError, setFeaturedError] = useState(null);
 
   useEffect(() => {
     // Fetch products for a specific collection
     dispatch(
       fetchProductsByFilters({
         gender: "Women",
-        category: "Bottom Wear",
+        category: "Top Wear",
         limit: 8,
       }),
     );
@@ -39,11 +42,48 @@ const Home = () => {
     fetchBestSeller();
   }, [dispatch]);
 
+  // Fetch Featured Products
+  const fetchFeaturedProducts = async () => {
+    try {
+      const response = await axios.get(
+        `${import.meta.env.VITE_BACKEND_URL}/api/products/featured`,
+      );
+
+      setFeaturedProducts(response.data);
+    } catch (error) {
+      console.error(error);
+      setFeaturedError("Failed to load featured products.");
+    } finally {
+      setFeaturedLoading(false);
+    }
+  };
+
+  fetchFeaturedProducts();
+
   return (
     <div>
       <Hero />
       <GenderCollectionSection />
       <NewArrivals />
+
+      {/* Featured Products */}
+      {(featuredLoading || featuredError || featuredProducts.length > 0) && (
+        <div className="container mx-auto my-12">
+          <h2 className="text-3xl text-center font-bold mb-4">
+            Featured Products
+          </h2>
+
+          <p className="text-center text-gray-500 mb-8">
+            Discover our handpicked styles, selected just for you.
+          </p>
+
+          <ProductGrid
+            products={featuredProducts}
+            loading={featuredLoading}
+            error={featuredError}
+          />
+        </div>
+      )}
 
       {/* Best Seller */}
       <h2 className="text-3xl text-center font-bold mb-4">Best Seller</h2>

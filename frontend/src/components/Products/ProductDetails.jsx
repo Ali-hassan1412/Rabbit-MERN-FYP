@@ -1,21 +1,33 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import ProductGrid from "./ProductGrid";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   fetchProductDetails,
   fetchSimilarProducts,
 } from "../../redux/slices/productsSlice";
 import { addToCart } from "../../redux/slices/cartSlice";
+import { colornames } from "color-name-list";
 
 const ProductDetails = ({ productId }) => {
   const { id } = useParams();
   const dispatch = useDispatch();
+  const navigate = useNavigate();
+
   const { selectedProduct, loading, error, similarProducts } = useSelector(
     (state) => state.products,
   );
   const { user, guestId } = useSelector((state) => state.auth);
+  const { cart } = useSelector((state) => state.cart);
+
+  const handleCheckout = () => {
+    if (!user) {
+      navigate("/login?redirect=checkout");
+    } else {
+      navigate("/checkout");
+    }
+  };
 
   const [mainImage, setMainImage] = useState(null);
   const [selectedSize, setSelectedSize] = useState("");
@@ -79,7 +91,22 @@ const ProductDetails = ({ productId }) => {
   }
 
   if (error) {
-    return <p>Error: {error}</p>;
+    return (
+      <div className="flex flex-col items-center justify-center min-h-100 px-4 text-center">
+        <h2 className="text-3xl font-bold mb-3">Product Unavailable</h2>
+
+        <p className="text-gray-500 mb-6">
+          This product may no longer be available, or something went wrong.
+        </p>
+
+        <button
+          onClick={() => navigate("/collections/all")}
+          className="bg-black text-white px-6 py-3 rounded-md hover:bg-gray-800 transition-colors cursor-pointer"
+        >
+          Continue Shopping
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -98,6 +125,10 @@ const ProductDetails = ({ productId }) => {
                     mainImage === image.url ? "border-black" : "border-gray-300"
                   }`}
                   onClick={() => setMainImage(image.url)}
+                  onError={(e) => {
+                    e.currentTarget.src =
+                      "https://placehold.co/500x500?text=Product+Image";
+                  }}
                 />
               ))}
             </div>
@@ -109,6 +140,10 @@ const ProductDetails = ({ productId }) => {
                   src={mainImage}
                   alt="Main Product"
                   className="w-full h-auto object-cover rounded-lg"
+                  onError={(e) => {
+                    e.currentTarget.src =
+                      "https://placehold.co/500x500?text=Product+Image";
+                  }}
                 />
               </div>
             </div>
@@ -124,6 +159,10 @@ const ProductDetails = ({ productId }) => {
                     mainImage === image.url ? "border-black" : "border-gray-300"
                   }`}
                   onClick={() => setMainImage(image.url)}
+                  onError={(e) => {
+                    e.currentTarget.src =
+                      "https://placehold.co/500x500?text=Product+Image";
+                  }}
                 />
               ))}
             </div>
@@ -153,14 +192,15 @@ const ProductDetails = ({ productId }) => {
                     <button
                       key={color}
                       onClick={() => setSelectedColor(color)}
-                      className={`w-8 h-8 rounded-full border cursor-pointer ${
-                        selectedColor === color
-                          ? "border-4 border-black"
-                          : "border-gray-300"
+                      className={`w-8 h-8 rounded-full border border-gray-300 cursor-pointer transition hover:scale-105 ${
+                        selectedColor === color ? "ring-2 ring-blue-500" : ""
                       }`}
                       style={{
-                        backgroundColor: color.toLocaleLowerCase(),
-                        filter: "brightness(0.5)",
+                        backgroundColor:
+                          colornames.find(
+                            (item) =>
+                              item.name.toLowerCase() === color.toLowerCase(),
+                          )?.hex || color,
                       }}
                     />
                   ))}
@@ -217,6 +257,16 @@ const ProductDetails = ({ productId }) => {
               >
                 {isButtonDisabled ? "Adding..." : "ADD TO CART"}
               </button>
+
+              {/* Go to Checkout */}
+              {cart?.products?.length > 0 && (
+                <button
+                  onClick={handleCheckout}
+                  className="block w-full text-center border border-black text-black py-2 px-6 rounded mb-4 hover:ring-black hover:ring transition-all duration-300 cursor-pointer"
+                >
+                  GO TO CHECKOUT
+                </button>
+              )}
 
               {/* Characteristics */}
               <div className="mt-10 text-gray-700">

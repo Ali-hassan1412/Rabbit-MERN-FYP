@@ -26,7 +26,7 @@ router.post("/", protect, async (req, res) => {
       shippingAddress,
       paymentMethod,
       totalPrice,
-      paymentStatus: "Pending",
+      paymentStatus: "pending",
       isPaid: false,
     });
     console.log(`Checkout created for user: ${req.user._id}`);
@@ -78,7 +78,10 @@ router.post("/:id/finalize", protect, async (req, res) => {
       return res.status(404).json({ message: "Checkout not found" });
     }
 
-    if (checkout.isPaid && !checkout.isFinalized) {
+    if (
+      (checkout.isPaid || checkout.paymentMethod === "COD") &&
+      !checkout.isFinalized
+    ) {
       // Create final order based on the checkout details
       const finalOrder = await Order.create({
         user: checkout.user,
@@ -86,10 +89,10 @@ router.post("/:id/finalize", protect, async (req, res) => {
         shippingAddress: checkout.shippingAddress,
         paymentMethod: checkout.paymentMethod,
         totalPrice: checkout.totalPrice,
-        isPaid: true,
-        paidAt: checkout.paidAt,
+        isPaid: checkout.isPaid,
+        paidAt: checkout.isPaid ? checkout.paidAt : null,
         isDelivered: false,
-        paymentStatus: "paid",
+        paymentStatus: checkout.isPaid ? "paid" : "pending",
         paymentDetails: checkout.paymentDetails,
       });
 

@@ -987,4 +987,8 @@ const products = [
   },
 ];
 
-module.exports = products;
+module.exports = products.map((product) => ({
+  isPublished: true,
+  isFeatured: false,
+  ...product,
+}));

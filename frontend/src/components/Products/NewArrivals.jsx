@@ -127,18 +127,22 @@ const NewArrivals = () => {
             key={product._id}
             className="min-w-full sm:min-w-[50%] lg:min-w-[30%] relative"
           >
-            <img
-              src={product.images[0]?.url}
-              alt={product.images[0]?.altText || product.name}
-              className="w-full h-125 object-cover rounded-lg"
-              draggable="false"
-            />
-            <div className="absolute bottom-0 left-0 right-0 backdrop-blur-md text-white p-4 rounded-b-lg">
-              <Link to={`/product/${product._id}`} className="block">
+            <Link to={`/product/${product._id}`} className="block">
+              <img
+                src={product.images[0]?.url}
+                alt={product.images[0]?.altText || product.name}
+                className="w-full h-125 object-cover rounded-lg"
+                draggable="false"
+                onError={(e) => {
+                  e.currentTarget.src =
+                    "https://placehold.co/500x500?text=Product+Image";
+                }}
+              />
+              <div className="absolute bottom-0 left-0 right-0 bg-black/20 backdrop-blur-md text-white p-4 rounded-b-lg">
                 <h4 className="font-medium">{product.name}</h4>
                 <p className="mt-1">Rs. {product.price}</p>
-              </Link>
-            </div>
+              </div>
+            </Link>
           </div>
         ))}
       </div>
