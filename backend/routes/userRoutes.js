@@ -10,12 +10,43 @@ const router = express.Router();
 // @access Public
 router.post("/register", async (req, res) => {
   const { name, email, password } = req.body;
+  if (
+    typeof name !== "string" ||
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !name.trim() ||
+    !email.trim() ||
+    !password.trim()
+  ) {
+    return res.status(400).json({
+      message: "Please fill in all required fields.",
+      code: "REQUIRED_FIELDS",
+    });
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({
+      message: "Please enter a valid email address.",
+      code: "INVALID_EMAIL",
+    });
+  }
+
+  if (password.length < 6) {
+    return res.status(400).json({
+      message: "Password must be at least 6 characters.",
+      code: "INVALID_PASSWORD",
+    });
+  }
 
   try {
     // Registration logic
     let user = await User.findOne({ email });
 
-    if (user) return res.status(400).json({ message: "User already exists" });
+    if (user)
+      return res.status(409).json({
+        message: "Email is already registered.",
+        code: "EMAIL_EXISTS",
+      });
 
     user = new User({ name, email, password });
     await user.save();
@@ -44,8 +75,16 @@ router.post("/register", async (req, res) => {
       },
     );
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "Email is already registered.",
+        code: "EMAIL_EXISTS",
+      });
+    }
     console.log(error);
-    res.status(500).send("Server Error");
+    res.status(500).json({
+      message: "Server error. Please try again later.",
+    });
   }
 });
 
@@ -54,16 +93,42 @@ router.post("/register", async (req, res) => {
 // @access Public
 router.post("/login", async (req, res) => {
   const { email, password } = req.body;
+  if (
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !email.trim() ||
+    !password.trim()
+  ) {
+    return res.status(400).json({
+      message: "Email and password are required.",
+      code: "REQUIRED_FIELDS",
+    });
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({
+      message: "Please enter a valid email address.",
+      code: "INVALID_EMAIL",
+    });
+  }
 
   try {
     // Find the user by email
     let user = await User.findOne({ email });
 
-    if (!user) return res.status(400).json({ message: "Email not found!" });
+    if (!user)
+      return res.status(401).json({
+        message: "Invalid email or password.",
+        code: "INVALID_CREDENTIALS",
+      });
+
     const isMatch = await user.matchPassword(password);
 
     if (!isMatch)
-      return res.status(400).json({ message: "Your password is wrong!" });
+      return res.status(401).json({
+        message: "Invalid email or password.",
+        code: "INVALID_CREDENTIALS",
+      });
 
     // Create JWT Payload
     const payload = { user: { id: user._id, role: user.role } };
@@ -90,7 +155,9 @@ router.post("/login", async (req, res) => {
     );
   } catch (error) {
     console.error(error);
-    res.status(500).send("Server Error");
+    res.status(500).json({
+      message: "Server error. Please try again later.",
+    });
   }
 });
 

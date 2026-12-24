@@ -7,13 +7,20 @@ const protect = async (req, res, next) => {
 
   if (
     req.headers.authorization &&
-    req.headers.authorization.startsWith("Bearer")
+    req.headers.authorization.startsWith("Bearer ")
   ) {
     try {
       token = req.headers.authorization.split(" ")[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-      req.user = await User.findById(decoded.user.id).select("-password"); //Exclude password
+      req.user = await User.findById(decoded.user.id).select("-password");
+
+      if (!req.user) {
+        return res.status(401).json({
+          message: "Not authorized, user not found",
+        });
+      }
+
       next();
     } catch (error) {
       console.error("Token verification failed:", error);
@@ -22,6 +29,15 @@ const protect = async (req, res, next) => {
   } else {
     res.status(401).json({ message: "Not authorized, no token provided" });
   }
+};
+
+// Middleware for guest and authenticated users
+const optionalAuth = (req, res, next) => {
+  if (req.headers.authorization === undefined) {
+    return next();
+  }
+
+  return protect(req, res, next);
 };
 
 // Middleware to check if the user is an admin
@@ -33,4 +49,4 @@ const admin = (req, res, next) => {
   }
 };
 
-module.exports = { protect, admin };
+module.exports = { protect, optionalAuth, admin };

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useEffect } from "react";
 import { logout } from "../redux/slices/authSlice";
 import { clearCart } from "../redux/slices/cartSlice";
+import { toast } from "sonner";
 
 const Profile = () => {
   const { user } = useSelector((state) => state.auth);
@@ -12,22 +13,29 @@ const Profile = () => {
 
   useEffect(() => {
     if (!user) {
-      navigate("/login");
+      navigate("/login", { replace: true });
     }
   }, [user, navigate]);
 
   const handleLogout = () => {
     dispatch(logout());
     dispatch(clearCart());
-    navigate("/login");
+
+    toast.success("Successfully signed out!", {
+      duration: 2000,
+    });
+
+    navigate("/login", { replace: true });
   };
+
+  if (!user) return null;
 
   return (
     <div className="min-h-screen flex flex-col">
       <div className="grow container mx-auto p-4 md:p-6">
         <div className="flex flex-col md:flex-row md:space-x-6 space-y-6 md:space-y-0">
           {/* Left Section */}
-          <div className="w-full md:w-1/3 lg:w-1/4 shadow-md rounded-lg p-6 border border-gray-300">
+          <div className="w-full md:w-1/3 lg:w-1/4 shadow-md rounded-lg p-6 border border-gray-300 self-start">
             <h1 className="text-2xl md:text-3xl font-bold mb-4">
               {user?.name}
             </h1>

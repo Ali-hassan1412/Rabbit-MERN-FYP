@@ -76,10 +76,21 @@ const ProductDetails = ({ productId }) => {
         userId: user?._id,
       }),
     )
+      .unwrap()
       .then(() => {
+        setQuantity(1);
+
         toast.success("Product added to cart!", {
           duration: 1000,
         });
+      })
+      .catch((error) => {
+        toast.error(
+          typeof error === "string"
+            ? error
+            : error?.message || "Failed to add product to cart.",
+          { duration: 2000 },
+        );
       })
       .finally(() => {
         setIsButtonDisabled(false);

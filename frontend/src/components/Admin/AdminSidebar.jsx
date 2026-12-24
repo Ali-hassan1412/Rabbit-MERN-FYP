@@ -9,6 +9,7 @@ import { useDispatch } from "react-redux";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { logout } from "../../redux/slices/authSlice";
 import { clearCart } from "../../redux/slices/cartSlice";
+import { toast } from "sonner";
 
 const AdminSidebar = () => {
   const navigate = useNavigate();
@@ -17,7 +18,12 @@ const AdminSidebar = () => {
   const handleLogout = () => {
     dispatch(logout());
     dispatch(clearCart());
-    navigate("/");
+
+    toast.success("Successfully signed out!", {
+      duration: 2000,
+    });
+
+    navigate("/", { replace: true });
   };
 
   return (

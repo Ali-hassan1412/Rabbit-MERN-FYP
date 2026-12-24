@@ -27,7 +27,15 @@ const App = () => {
     <Provider store={store}>
       {/* We use BrowserRouter for client side rendering which loads specific content based on the URL path. Routes are used to define different routes in the application, and Route is used to define a specific route and its corresponding component. */}
       <BrowserRouter>
-        <Toaster position="top-right" />
+        <Toaster
+          position="top-right"
+          theme="dark"
+          toastOptions={{
+            classNames: {
+              error: "!bg-red-600 !text-white !border-red-700",
+            },
+          }}
+        />
         <Routes>
           {/* User Layout */}
           <Route path="/" element={<UserLayout />}>

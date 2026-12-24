@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { fetchUserOrders } from "../redux/slices/orderSlice";
@@ -7,16 +7,20 @@ const MyOrdersPage = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { orders, loading, error } = useSelector((state) => state.orders);
+  const { user } = useSelector((state) => state.auth);
 
   useEffect(() => {
-    dispatch(fetchUserOrders());
-  }, [dispatch]);
+    if (user && localStorage.getItem("userToken")) {
+      dispatch(fetchUserOrders());
+    }
+  }, [dispatch, user]);
 
   const handleRowClick = (orderId) => {
     // Navigate to the order details page for the clicked order
     navigate(`/order/${orderId}`);
   };
 
+  if (!user) return null;
   if (loading) return <p>Loading...</p>;
   if (error) return <p>Error: {error}</p>;
 
@@ -64,7 +68,10 @@ const MyOrdersPage = () => {
                       : "N/A"}
                   </td>
                   <td className="py-2 px-2 sm:py-4 sm:px-4">
-                    {order.orderItems.length}
+                    {order.orderItems.reduce(
+                      (total, item) => total + item.quantity,
+                      0,
+                    )}
                   </td>
                   <td className="py-2 px-2 sm:py-4 sm:px-4">
                     Rs.{order.totalPrice}

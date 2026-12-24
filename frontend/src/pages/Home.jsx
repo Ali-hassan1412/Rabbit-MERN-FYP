@@ -43,22 +43,24 @@ const Home = () => {
   }, [dispatch]);
 
   // Fetch Featured Products
-  const fetchFeaturedProducts = async () => {
-    try {
-      const response = await axios.get(
-        `${import.meta.env.VITE_BACKEND_URL}/api/products/featured`,
-      );
+  useEffect(() => {
+    const fetchFeaturedProducts = async () => {
+      try {
+        const response = await axios.get(
+          `${import.meta.env.VITE_BACKEND_URL}/api/products/featured`,
+        );
 
-      setFeaturedProducts(response.data);
-    } catch (error) {
-      console.error(error);
-      setFeaturedError("Failed to load featured products.");
-    } finally {
-      setFeaturedLoading(false);
-    }
-  };
+        setFeaturedProducts(response.data);
+      } catch (error) {
+        console.error(error);
+        setFeaturedError("Failed to load featured products.");
+      } finally {
+        setFeaturedLoading(false);
+      }
+    };
 
-  fetchFeaturedProducts();
+    fetchFeaturedProducts();
+  }, []);
 
   return (
     <div>

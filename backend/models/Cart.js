@@ -9,12 +9,22 @@ const cartItemSchema = new mongoose.Schema(
     },
     name: String,
     image: String,
-    price: String,
+    price: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
     size: String,
     color: String,
     quantity: {
       type: Number,
+      required: true,
       default: 1,
+      min: 1,
+      validate: {
+        validator: Number.isInteger,
+        message: "Quantity must be a whole number",
+      },
     },
   },
   { _id: false },
@@ -37,6 +47,28 @@ const cartSchema = new mongoose.Schema(
     },
   },
   { timestamps: true },
+);
+
+// Ensure each registered user has only one cart
+cartSchema.index(
+  { user: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      user: { $type: "objectId" },
+    },
+  },
+);
+
+// Ensure each guest ID has only one cart
+cartSchema.index(
+  { guestId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      guestId: { $type: "string" },
+    },
+  },
 );
 
 module.exports = mongoose.model("Cart", cartSchema);

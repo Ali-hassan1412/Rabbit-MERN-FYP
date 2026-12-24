@@ -7,9 +7,43 @@ const userFromStorage = localStorage.getItem("userInfo")
   : null;
 
 // Check for an existing guest ID in the localStorage or generate a new One
+const storedGuestId = localStorage.getItem("guestId");
+
 const initialGuestId =
-  localStorage.getItem("guestId") || `guest_${new Date().getTime()}`;
+  storedGuestId &&
+  /^guest_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    storedGuestId,
+  )
+    ? storedGuestId
+    : `guest_${crypto.randomUUID()}`;
+
 localStorage.setItem("guestId", initialGuestId);
+
+// Store pending guest carts for recovery without duplication
+const savePendingCartMerge = (userId, guestId) => {
+  if (!userId || !guestId) return;
+
+  const key = `pendingCartMerge:${userId}`;
+  const existing = JSON.parse(localStorage.getItem(key) || "null");
+
+  const guestIds = Array.isArray(existing?.guestIds)
+    ? existing.guestIds
+    : existing?.guestId
+      ? [existing.guestId]
+      : [];
+
+  if (!guestIds.includes(guestId)) {
+    guestIds.push(guestId);
+  }
+
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      userId,
+      guestIds,
+    }),
+  );
+};
 
 // Initial state
 const initialState = {
@@ -28,12 +62,22 @@ export const loginUser = createAsyncThunk(
         `${import.meta.env.VITE_BACKEND_URL}/api/users/login`,
         userData,
       );
+      savePendingCartMerge(
+        response.data.user._id,
+        localStorage.getItem("guestId"),
+      );
+
       localStorage.setItem("userInfo", JSON.stringify(response.data.user));
       localStorage.setItem("userToken", response.data.token);
 
       return response.data.user; // Return the user object from the response
     } catch (error) {
-      return rejectWithValue(error.response.data);
+      return rejectWithValue({
+        message:
+          error.response?.data?.message ||
+          "Unable to connect or complete the request. Please try again.",
+        code: error.response?.data?.code,
+      });
     }
   },
 );
@@ -47,12 +91,22 @@ export const registerUser = createAsyncThunk(
         `${import.meta.env.VITE_BACKEND_URL}/api/users/register`,
         userData,
       );
+      savePendingCartMerge(
+        response.data.user._id,
+        localStorage.getItem("guestId"),
+      );
+
       localStorage.setItem("userInfo", JSON.stringify(response.data.user));
       localStorage.setItem("userToken", response.data.token);
 
       return response.data.user; // Return the user object from the response
     } catch (error) {
-      return rejectWithValue(error.response.data);
+      return rejectWithValue({
+        message:
+          error.response?.data?.message ||
+          "Unable to connect or complete the request. Please try again.",
+        code: error.response?.data?.code,
+      });
     }
   },
 );
@@ -64,13 +118,13 @@ const authSlice = createSlice({
   reducers: {
     logout: (state) => {
       state.user = null;
-      state.guestId = `guest_${new Date().getTime()}`; // Reset guest ID on logout
+      state.guestId = `guest_${crypto.randomUUID()}`; // Reset guest ID on logout
       localStorage.removeItem("userInfo");
       localStorage.removeItem("userToken");
       localStorage.setItem("guestId", state.guestId); // Set new guest ID in localStorage
     },
     generateNewGuestId: (state) => {
-      state.guestId = `guest_${new Date().getTime()}`;
+      state.guestId = `guest_${crypto.randomUUID()}`;
       localStorage.setItem("guestId", state.guestId);
     },
   },
@@ -88,7 +142,10 @@ const authSlice = createSlice({
       })
       .addCase(loginUser.rejected, (state, action) => {
         state.loading = false;
-        state.error = action.payload.message;
+        state.error =
+          action.payload?.message ||
+          action.error?.message ||
+          "Something went wrong.";
       })
 
       // Register User
@@ -103,7 +160,10 @@ const authSlice = createSlice({
       })
       .addCase(registerUser.rejected, (state, action) => {
         state.loading = false;
-        state.error = action.payload.message;
+        state.error =
+          action.payload?.message ||
+          action.error?.message ||
+          "Something went wrong.";
       });
   },
 });

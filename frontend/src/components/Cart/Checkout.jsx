@@ -246,7 +246,7 @@ const Checkout = () => {
                 <span>Cash on Delivery (COD)</span>
               </label>
 
-              <label
+              {/* <label
                 className={`flex items-center gap-3 border p-3 rounded cursor-pointer transition-all duration-300 ${
                   paymentMethod === "PayPal" ? "ring-1 ring-black" : ""
                 }`}
@@ -259,6 +259,20 @@ const Checkout = () => {
                   onChange={(e) => setPaymentMethod(e.target.value)}
                 />
                 <span>PayPal</span>
+              </label> */}
+              <label className="flex items-center gap-3 border border-gray-200 p-3 rounded bg-gray-100 cursor-not-allowed">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="PayPal"
+                  disabled
+                />
+
+                <span className="text-gray-400">PayPal</span>
+
+                <span className="ml-auto text-xs text-gray-500">
+                  Coming Soon
+                </span>
               </label>
             </div>
           </div>

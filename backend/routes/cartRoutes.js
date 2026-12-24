@@ -1,16 +1,30 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
-const { protect } = require("../middleware/authMiddleware");
+const { protect, optionalAuth } = require("../middleware/authMiddleware");
 
 const router = express.Router();
+
+// Validate guest ID format
+const isValidGuestId = (guestId) => {
+  return (
+    typeof guestId === "string" &&
+    /^guest_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      guestId,
+    )
+  );
+};
 
 // Helper function to get a cart by user ID or guest ID
 const getCart = async (userId, guestId) => {
   if (userId) {
     return await Cart.findOne({ user: userId });
-  } else if (guestId) {
-    return await Cart.findOne({ guestId });
+  } else if (isValidGuestId(guestId)) {
+    return await Cart.findOne({
+      guestId,
+      user: null,
+    });
   }
   return null;
 };
@@ -18,8 +32,14 @@ const getCart = async (userId, guestId) => {
 // Create the cart - @route POST /api/cart
 // @desc Add a product to the cart for a guest or logged in user
 // @access Public
-router.post("/", async (req, res) => {
-  const { productId, quantity, size, color, guestId, userId } = req.body;
+router.post("/", optionalAuth, async (req, res) => {
+  const { productId, quantity, size, color, guestId } = req.body;
+  const userId = req.user?._id;
+  if (!userId && !isValidGuestId(guestId)) {
+    return res.status(400).json({
+      message: "A valid guest ID is required.",
+    });
+  }
   try {
     const product = await Product.findById(productId);
     if (!product) return res.status(404).json({ message: "Product not found" });
@@ -62,8 +82,8 @@ router.post("/", async (req, res) => {
     } else {
       // Create a new cart for the guest or user
       const newCart = await Cart.create({
-        user: userId ? userId : undefined,
-        guestId: guestId ? guestId : "guest_" + new Date().getTime(),
+        user: userId || undefined,
+        guestId: userId ? undefined : guestId,
         products: [
           {
             productId,
@@ -88,8 +108,14 @@ router.post("/", async (req, res) => {
 // Update the quantity - @route PUT /api/cart
 // @desc Update product quantity in the cart for a guest or logged-in user
 // @access Public
-router.put("/", async (req, res) => {
-  const { productId, quantity, size, color, guestId, userId } = req.body;
+router.put("/", optionalAuth, async (req, res) => {
+  const { productId, quantity, size, color, guestId } = req.body;
+  const userId = req.user?._id;
+  if (!userId && !isValidGuestId(guestId)) {
+    return res.status(400).json({
+      message: "A valid guest ID is required.",
+    });
+  }
 
   try {
     let cart = await getCart(userId, guestId);
@@ -128,8 +154,14 @@ router.put("/", async (req, res) => {
 // Delete product from Cart - @route DELETE /api/cart
 // @desc Remove a product from the cart
 // @access Public
-router.delete("/", async (req, res) => {
-  const { productId, size, color, guestId, userId } = req.body;
+router.delete("/", optionalAuth, async (req, res) => {
+  const { productId, size, color, guestId } = req.body;
+  const userId = req.user?._id;
+  if (!userId && !isValidGuestId(guestId)) {
+    return res.status(400).json({
+      message: "A valid guest ID is required.",
+    });
+  }
   try {
     let cart = await getCart(userId, guestId);
 
@@ -163,15 +195,24 @@ router.delete("/", async (req, res) => {
 // Display Cart - @route GET /api/cart
 //  @desc Get logged-in user's or guest user's cart
 // @access Public
-router.get("/", async (req, res) => {
-  const { userId, guestId } = req.query;
+router.get("/", optionalAuth, async (req, res) => {
+  const { guestId } = req.query;
+  const userId = req.user?._id;
+  if (!userId && !isValidGuestId(guestId)) {
+    return res.status(400).json({
+      message: "A valid guest ID is required.",
+    });
+  }
 
   try {
     const cart = await getCart(userId, guestId);
     if (cart) {
       res.json(cart);
     } else {
-      res.status(404).json({ message: "Cart not found" });
+      res.status(200).json({
+        products: [],
+        totalPrice: 0,
+      });
     }
   } catch (error) {
     console.error(error);
@@ -185,18 +226,41 @@ router.get("/", async (req, res) => {
 router.post("/merge", protect, async (req, res) => {
   const { guestId } = req.body;
 
-  try {
-    // Find the guest cart and user cart
-    const guestCart = await Cart.findOne({ guestId });
-    const userCart = await Cart.findOne({ user: req.user._id });
+  if (!isValidGuestId(guestId)) {
+    return res.status(400).json({
+      message: "A valid guest ID is required.",
+    });
+  }
 
-    if (guestCart) {
-      if (guestCart.products.length === 0) {
-        return res.status(400).json({ message: "Guest cart is empty" });
+  const session = await mongoose.startSession();
+
+  try {
+    let mergedCart;
+
+    await session.withTransaction(async () => {
+      // Reset results in case the transaction is retried
+      mergedCart = null;
+
+      // Find guest cart and user cart
+      const guestCart = await Cart.findOne({
+        guestId,
+        user: null,
+      }).session(session);
+
+      const userCart = await Cart.findOne({
+        user: req.user._id,
+      }).session(session);
+
+      if (!guestCart || guestCart.products.length === 0) {
+        mergedCart = userCart || {
+          products: [],
+          totalPrice: 0,
+        };
+        return;
       }
 
       if (userCart) {
-        // Merge guest cart into user cart
+        // Merge guest products into the existing user cart
         guestCart.products.forEach((guestItem) => {
           const productIndex = userCart.products.findIndex(
             (item) =>
@@ -206,45 +270,61 @@ router.post("/merge", protect, async (req, res) => {
           );
 
           if (productIndex > -1) {
-            // If the items exists in the user cart, update the quantity
             userCart.products[productIndex].quantity += guestItem.quantity;
           } else {
-            // Otherwise, add the guest item to the cart
             userCart.products.push(guestItem);
           }
         });
 
+        // Recalculate total price
         userCart.totalPrice = userCart.products.reduce(
           (acc, item) => acc + item.price * item.quantity,
           0,
         );
-        await userCart.save();
 
-        // Remove the guest cart after merging
-        try {
-          await Cart.findOneAndDelete({ guestId });
-        } catch (error) {
-          console.error("Error deleting guest cart:", error);
+        await userCart.save({ session });
+
+        // Delete guest cart within the same transaction
+        const deletedCart = await Cart.findOneAndDelete(
+          {
+            _id: guestCart._id,
+            guestId,
+            user: null,
+          },
+          { session },
+        );
+
+        if (!deletedCart) {
+          throw new Error("Guest cart could not be deleted");
         }
-        res.status(200).json(userCart);
+
+        mergedCart = userCart;
       } else {
-        // If the user has no existing cart, assign the guest cart to the user
+        // Assign guest cart to the authenticated user
         guestCart.user = req.user._id;
         guestCart.guestId = undefined;
-        await guestCart.save();
 
-        res.status(200).json(guestCart);
+        await guestCart.save({ session });
+
+        mergedCart = guestCart;
       }
-    } else {
-      if (userCart) {
-        // Guest cart has already been merged, return user cart
-        return res.status(200).json(userCart);
-      }
-      res.status(404).json({ message: "Guest cart not found" });
-    }
+    });
+
+    return res.status(200).json(mergedCart);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server Error" });
+    console.error("Cart merge error:", error);
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "Cart conflict. Please try again.",
+      });
+    }
+
+    return res.status(500).json({
+      message: "Failed to merge cart",
+    });
+  } finally {
+    await session.endSession();
   }
 });
 

@@ -11,21 +11,64 @@ const router = express.Router();
 // @desc Create a new checkout session
 // @access Private
 router.post("/", protect, async (req, res) => {
-  const { checkoutItems, shippingAddress, paymentMethod, totalPrice } =
-    req.body;
+  const { checkoutItems, shippingAddress, paymentMethod } = req.body;
+  if (paymentMethod !== "COD") {
+    return res.status(400).json({
+      message: "Only Cash on Delivery is currently available.",
+    });
+  }
 
-  if (!checkoutItems || checkoutItems.length === 0) {
+  if (!Array.isArray(checkoutItems) || checkoutItems.length === 0) {
     return res.status(400).json({ message: "No items in checkout" });
   }
 
   try {
     // Create a new checkout session
+    const validatedItems = [];
+    let totalPrice = 0;
+
+    for (const item of checkoutItems) {
+      const product = await Product.findOne({
+        _id: item.productId,
+        isPublished: true,
+      });
+
+      if (!product) {
+        return res.status(400).json({
+          message: "A product is no longer available.",
+        });
+      }
+
+      if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+        return res.status(400).json({
+          message: "Invalid product quantity.",
+        });
+      }
+
+      const price = product.price;
+
+      validatedItems.push({
+        productId: product._id,
+        name: product.name,
+        image:
+          product.images[0]?.url ||
+          "https://placehold.co/500x500?text=Product+Image",
+        price,
+        size: item.size,
+        color: item.color,
+        quantity: item.quantity,
+      });
+
+      totalPrice += price * item.quantity;
+    }
+
+    // Create a new checkout session
     const newCheckout = await Checkout.create({
       user: req.user._id,
-      checkoutItems: checkoutItems,
+      checkoutItems: validatedItems,
       shippingAddress,
       paymentMethod,
-      totalPrice,
+      totalPrice: Math.round(totalPrice * 100) / 100,
       paymentStatus: "pending",
       isPaid: false,
     });
@@ -40,31 +83,39 @@ router.post("/", protect, async (req, res) => {
 // @route PUT /api/checkout/:id/pay
 // @desc Update checkout to mark as paid after successful payment
 // @access Private
+// router.put("/:id/pay", protect, async (req, res) => {
+//   const { paymentStatus, paymentDetails } = req.body;
+
+//   try {
+//     const checkout = await Checkout.findOne({
+//       _id: req.params.id,
+//       user: req.user._id,
+//     });
+
+//     if (!checkout) {
+//       return res.status(404).json({ message: "Checkout not found" });
+//     }
+
+//     if (paymentStatus === "paid") {
+//       checkout.isPaid = true;
+//       checkout.paymentStatus = paymentStatus;
+//       checkout.paymentDetails = paymentDetails;
+//       checkout.paidAt = Date.now();
+//       await checkout.save();
+
+//       res.status(200).json(checkout);
+//     } else {
+//       res.status(400).json({ message: "Invalid Payment Status" });
+//     }
+//   } catch (error) {
+//     console.error(error);
+//     res.status(500).json({ message: "Server Error" });
+//   }
+// });
 router.put("/:id/pay", protect, async (req, res) => {
-  const { paymentStatus, paymentDetails } = req.body;
-
-  try {
-    const checkout = await Checkout.findById(req.params.id);
-
-    if (!checkout) {
-      return res.status(404).json({ message: "Checkout not found" });
-    }
-
-    if (paymentStatus === "paid") {
-      checkout.isPaid = true;
-      checkout.paymentStatus = paymentStatus;
-      checkout.paymentDetails = paymentDetails;
-      checkout.paidAt = Date.now();
-      await checkout.save();
-
-      res.status(200).json(checkout);
-    } else {
-      res.status(400).json({ message: "Invalid Payment Status" });
-    }
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server Error" });
-  }
+  return res.status(403).json({
+    message: "Online payments are currently unavailable.",
+  });
 });
 
 // @route POST /api/checkout/:id/finalize
@@ -72,7 +123,10 @@ router.put("/:id/pay", protect, async (req, res) => {
 // @access Private
 router.post("/:id/finalize", protect, async (req, res) => {
   try {
-    const checkout = await Checkout.findById(req.params.id);
+    const checkout = await Checkout.findOne({
+      _id: req.params.id,
+      user: req.user._id,
+    });
 
     if (!checkout) {
       return res.status(404).json({ message: "Checkout not found" });

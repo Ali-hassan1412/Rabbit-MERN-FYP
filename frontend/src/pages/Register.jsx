@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import register from "../assets/register.webp";
 import { registerUser } from "../redux/slices/authSlice";
 import { useDispatch, useSelector } from "react-redux";
-import { mergeCart } from "../redux/slices/cartSlice";
+import { recoverPendingCartMerge } from "../redux/slices/cartSlice";
+import { toast } from "sonner";
 
 const Register = () => {
   const [name, setName] = useState("");
@@ -12,34 +13,109 @@ const Register = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, guestId, loading } = useSelector((state) => state.auth);
-  const { cart } = useSelector((state) => state.cart);
+  const { loading } = useSelector((state) => state.auth);
+  const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState({});
 
   // Get redirect parameter and check if it's checkout or something
   const redirect = new URLSearchParams(location.search).get("redirect") || "/";
   const isCheckoutRedirect = redirect.includes("checkout");
 
-  useEffect(() => {
-    if (user) {
-      if (cart?.products.length > 0 && guestId) {
-        dispatch(mergeCart({ guestId, user })).then(() => {
-          navigate(isCheckoutRedirect ? "/checkout" : "/");
-        });
-      } else {
-        navigate(isCheckoutRedirect ? "/checkout" : "/");
-      }
-    }
-  }, [user, guestId, cart, navigate, isCheckoutRedirect, dispatch]);
+  const inputClass = (field) =>
+    `w-full p-2 border rounded outline-none transition ${
+      errors[field]
+        ? "border-red-500 ring-1 ring-red-500 focus:ring-2 focus:ring-red-500"
+        : "border-gray-300 focus:ring-1 focus:ring-black"
+    }`;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    dispatch(registerUser({ name, email, password }));
+
+    if (submitting) return;
+
+    const newErrors = {};
+
+    if (!name.trim()) {
+      newErrors.name = "Name is required.";
+    }
+
+    if (!email.trim()) {
+      newErrors.email = "Email is required.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      newErrors.email = "Please enter a valid email address.";
+    }
+
+    if (!password.trim()) {
+      newErrors.password = "Password is required.";
+    } else if (password.length < 6) {
+      newErrors.password = "Password must be at least 6 characters.";
+    }
+
+    setErrors(newErrors);
+
+    if (Object.keys(newErrors).length > 0) {
+      toast.error(
+        Object.keys(newErrors).length > 1
+          ? "Please fill in all required fields."
+          : Object.values(newErrors)[0],
+        { duration: 2500 },
+      );
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      await dispatch(
+        registerUser({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+        }),
+      ).unwrap();
+
+      try {
+        await dispatch(recoverPendingCartMerge()).unwrap();
+
+        toast.success("Account created successfully!", {
+          duration: 1000,
+        });
+
+        navigate(isCheckoutRedirect ? "/checkout" : "/", {
+          replace: true,
+        });
+      } catch (cartError) {
+        toast.error(
+          "Account created successfully, but cart recovery failed. Please refresh to retry.",
+          {
+            duration: 3500,
+          },
+        );
+
+        navigate("/", {
+          replace: true,
+        });
+      }
+    } catch (error) {
+      if (error?.code === "EMAIL_EXISTS" || error?.code === "INVALID_EMAIL") {
+        setErrors({ email: true });
+      } else if (error?.code === "INVALID_PASSWORD") {
+        setErrors({ password: true });
+      }
+
+      toast.error(error?.message || "Unable to complete registration.", {
+        duration: 2500,
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="flex">
       <div className="w-full md:w-1/2 flex flex-col justify-center items-center p-8 md:p-12">
         <form
+          noValidate
           onSubmit={handleSubmit}
           className="w-full max-w-md bg-white p-8 rounded-lg border border-gray-200 shadow-sm"
         >
@@ -55,8 +131,12 @@ const Register = () => {
             <input
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full p-2 border border-gray-300 rounded"
+              onChange={(e) => {
+                setName(e.target.value);
+                setErrors((prev) => ({ ...prev, name: false }));
+              }}
+              className={inputClass("name")}
+              aria-invalid={!!errors.name}
               placeholder="Enter your name"
             />
           </div>
@@ -65,8 +145,12 @@ const Register = () => {
             <input
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full p-2 border border-gray-300 rounded"
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setErrors((prev) => ({ ...prev, email: false }));
+              }}
+              className={inputClass("email")}
+              aria-invalid={!!errors.email}
               placeholder="Enter your email address"
             />
           </div>
@@ -75,16 +159,21 @@ const Register = () => {
             <input
               type="password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full p-2 border border-gray-300 rounded"
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setErrors((prev) => ({ ...prev, password: false }));
+              }}
+              className={inputClass("password")}
+              aria-invalid={!!errors.password}
               placeholder="Enter your password"
             />
           </div>
           <button
             type="submit"
             className="w-full bg-black text-white p-2 rounded-lg font-semibold hover:bg-gray-800 transition cursor-pointer"
+            disabled={loading || submitting}
           >
-            {loading ? "loading..." : "Sign Up"}
+            {loading || submitting ? "Signing Up..." : "Sign Up"}
           </button>
           <p className="mt-6 text-center text-sm">
             Already have an account? &nbsp;
