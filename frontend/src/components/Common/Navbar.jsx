@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   HiOutlineUser,
@@ -24,12 +24,45 @@ const Navbar = () => {
     0;
 
   const toggleNavDrawer = () => {
-    setNavDrawerOpen(!navDrawerOpen);
+    setDrawerOpen(false);
+    setNavDrawerOpen((prev) => !prev);
   };
 
   const toggleCartDrawer = () => {
-    setDrawerOpen(!drawerOpen);
+    setNavDrawerOpen(false);
+    setDrawerOpen((prev) => !prev);
   };
+
+  const closeCartDrawer = () => {
+    setDrawerOpen(false);
+  };
+
+  const closeNavDrawer = () => {
+    setNavDrawerOpen(false);
+  };
+
+  // Close drawers when the Escape key is pressed
+  useEffect(() => {
+    if (!drawerOpen && !navDrawerOpen) return;
+
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setDrawerOpen(false);
+        setNavDrawerOpen(false);
+
+        // Remove focus from the active button
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [drawerOpen, navDrawerOpen]);
 
   return (
     <>
@@ -43,28 +76,34 @@ const Navbar = () => {
         </div>
 
         {/* Center Navigation Links */}
-        <div className="hidden md:flex space-x-6">
+        <div className="hidden md:flex items-center gap-2 lg:gap-4 xl:gap-6 whitespace-nowrap">
+          <Link
+            to="/collections/all"
+            className="text-gray-700 hover:text-black text-xs lg:text-sm font-medium uppercase"
+          >
+            All Collections
+          </Link>
           <Link
             to="/collections/all?gender=Men"
-            className="text-gray-700 hover:text-black text-sm font-medium uppercase"
+            className="text-gray-700 hover:text-black text-xs lg:text-sm font-medium uppercase"
           >
             Men
           </Link>
           <Link
             to="/collections/all?gender=Women"
-            className="text-gray-700 hover:text-black text-sm font-medium uppercase"
+            className="text-gray-700 hover:text-black text-xs lg:text-sm font-medium uppercase"
           >
             Women
           </Link>
           <Link
             to="/collections/all?category=Top Wear"
-            className="text-gray-700 hover:text-black text-sm font-medium uppercase"
+            className="text-gray-700 hover:text-black text-xs lg:text-sm font-medium uppercase"
           >
             Top Wear
           </Link>
           <Link
             to="/collections/all?category=Bottom Wear"
-            className="text-gray-700 hover:text-black text-sm font-medium uppercase"
+            className="text-gray-700 hover:text-black text-xs lg:text-sm font-medium uppercase"
           >
             Bottom Wear
           </Link>
@@ -81,8 +120,17 @@ const Navbar = () => {
             </Link>
           )}
 
-          <Link to={user ? "/profile" : "/login"} className="hover:text-black">
-            <HiOutlineUser className="h-6 w-6 text-gray-700" />
+          <Link
+            to={user ? "/profile" : "/login"}
+            className="flex items-center gap-1 text-gray-700 hover:text-black"
+          >
+            <HiOutlineUser className="h-6 w-6 shrink-0" />
+
+            {user?.name && (
+              <span className="text-xs lg:text-sm font-medium max-w-16 lg:max-w-24 truncate">
+                {user.name.trim().split(/\s+/)[0]}
+              </span>
+            )}
           </Link>
 
           <button
@@ -110,16 +158,28 @@ const Navbar = () => {
       </nav>
 
       {/* Cart Drawer */}
-      <CartDrawer drawerOpen={drawerOpen} toggleCartDrawer={toggleCartDrawer} />
+      <CartDrawer drawerOpen={drawerOpen} closeCartDrawer={closeCartDrawer} />
+
+      {/* Mobile navigation backdrop */}
+      {navDrawerOpen && (
+        <button
+          type="button"
+          className="fixed inset-0 w-full h-full bg-black/40 z-40 touch-manipulation cursor-default"
+          onClick={closeNavDrawer}
+          aria-label="Close navigation menu"
+        />
+      )}
 
       {/* Hamburger for mobile */}
       <div
         className={`fixed top-0 left-0 w-3/4 sm:w-1/2 md:w-1/3 h-full bg-white shadow-lg transform transition-transform duration-300 z-50 ${
-          navDrawerOpen ? "translate-x-0" : "-translate-x-full"
+          navDrawerOpen
+            ? "translate-x-0"
+            : "-translate-x-full pointer-events-none"
         }`}
       >
         <div className="flex justify-end p-4">
-          <button onClick={toggleNavDrawer}>
+          <button onClick={closeNavDrawer} aria-label="Close navigation menu">
             <IoMdClose className="h-6 w-6 text-gray-600 hover:text-black" />
           </button>
         </div>
@@ -129,29 +189,36 @@ const Navbar = () => {
           <h2 className="text-xl font-semibold mb-4">Menu</h2>
           <nav className="space-y-4">
             <Link
+              to="/collections/all"
+              onClick={closeNavDrawer}
+              className="block text-gray-600 hover:text-black"
+            >
+              All Collections
+            </Link>
+            <Link
               to="/collections/all?gender=Men"
-              onClick={toggleNavDrawer}
+              onClick={closeNavDrawer}
               className="block text-gray-600 hover:text-black"
             >
               Men
             </Link>
             <Link
               to="/collections/all?gender=Women"
-              onClick={toggleNavDrawer}
+              onClick={closeNavDrawer}
               className="block text-gray-600 hover:text-black"
             >
               Women
             </Link>
             <Link
               to="/collections/all?category=Top Wear"
-              onClick={toggleNavDrawer}
+              onClick={closeNavDrawer}
               className="block text-gray-600 hover:text-black"
             >
               Top Wear
             </Link>
             <Link
               to="/collections/all?category=Bottom Wear"
-              onClick={toggleNavDrawer}
+              onClick={closeNavDrawer}
               className="block text-gray-600 hover:text-black"
             >
               Bottom Wear

@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
+import { toast } from "sonner";
 import { logout, loginUser, registerUser } from "./authSlice";
 
 // Helper function to attach authentication token
@@ -18,6 +19,11 @@ const loadCartFromStorage = () => {
 // Helper function to save cart to localStorage
 const saveCartToStorage = (cart) => {
   localStorage.setItem("cart", JSON.stringify(cart));
+};
+
+// Prevent cart operations during reconciliation
+const canModifyCart = (_, { getState }) => {
+  return !getState().cart.activeReconcileRequestId;
 };
 
 // Fetch cart for a user or guest
@@ -40,6 +46,83 @@ export const fetchCart = createAsyncThunk(
         },
       );
     }
+  },
+  {
+    condition: canModifyCart,
+  },
+);
+
+// Reconcile cart with current product availability
+export const reconcileCart = createAsyncThunk(
+  "cart/reconcileCart",
+  async ({ guestId }, { rejectWithValue, getState, requestId }) => {
+    try {
+      const userId = getState().auth.user?._id;
+      const token = localStorage.getItem("userToken");
+
+      const response = await axios.post(
+        `${import.meta.env.VITE_BACKEND_URL}/api/cart/reconcile`,
+        { guestId },
+        {
+          headers: getAuthHeaders(),
+        },
+      );
+
+      // Ignore responses from previous authentication sessions
+      if (
+        getState().auth.user?._id !== userId ||
+        localStorage.getItem("userToken") !== token ||
+        getState().cart.activeReconcileRequestId !== requestId
+      ) {
+        return rejectWithValue({
+          message: "Cart session changed.",
+        });
+      }
+
+      const { cart, adjustments } = response.data;
+
+      // Notify customers about automatic cart corrections
+      if (Array.isArray(adjustments) && adjustments.length > 0) {
+        const description = adjustments
+          .map((item) => {
+            const name = `${item.name} (${item.size}, ${item.color})`;
+
+            return item.acceptedQuantity === 0
+              ? `${name} removed. ${item.reason}`
+              : `${name}: quantity reduced from ${item.requestedQuantity} to ${item.acceptedQuantity}. ${item.reason}`;
+          })
+          .join("\n");
+
+        toast.error("Your cart has been updated", {
+          description,
+          duration: 5000,
+          descriptionClassName: "!text-white whitespace-pre-line",
+        });
+      }
+
+      return { cart, adjustments };
+    } catch (error) {
+      return rejectWithValue(
+        error.response?.data || {
+          message: "Unable to validate your cart. Please try again.",
+        },
+      );
+    }
+  },
+  {
+    condition: (_, { getState }) => {
+      const state = getState().cart;
+
+      return (
+        !state.activeReconcileRequestId &&
+        !state.activeFetchRequestId &&
+        !state.activeAddRequestId &&
+        !state.activeUpdateRequestId &&
+        !state.activeRemoveRequestId &&
+        !state.activeMergeRequestId &&
+        !state.recovering
+      );
+    },
   },
 );
 
@@ -73,6 +156,9 @@ export const addToCart = createAsyncThunk(
       );
     }
   },
+  {
+    condition: canModifyCart,
+  },
 );
 
 // Update the quantity of an item in the cart
@@ -105,6 +191,9 @@ export const updateCartItemQuantity = createAsyncThunk(
       );
     }
   },
+  {
+    condition: canModifyCart,
+  },
 );
 
 // Remove an item from the cart
@@ -127,13 +216,19 @@ export const removeFromCart = createAsyncThunk(
       );
     }
   },
+  {
+    condition: canModifyCart,
+  },
 );
 
 // Merge guest cart into user cart
 export const mergeCart = createAsyncThunk(
   "cart/mergeCart",
-  async ({ guestId }, { rejectWithValue }) => {
+  async ({ guestId }, { rejectWithValue, getState }) => {
     try {
+      const userId = getState().auth.user?._id;
+      const token = localStorage.getItem("userToken");
+
       const response = await axios.post(
         `${import.meta.env.VITE_BACKEND_URL}/api/cart/merge`,
         { guestId },
@@ -141,7 +236,37 @@ export const mergeCart = createAsyncThunk(
           headers: getAuthHeaders(),
         },
       );
-      return response.data;
+
+      // Prevent notifications from a previous authentication session
+      if (
+        getState().auth.user?._id === userId &&
+        localStorage.getItem("userToken") === token
+      ) {
+        const adjustments = response.data.adjustments;
+
+        if (Array.isArray(adjustments) && adjustments.length > 0) {
+          const description = adjustments
+            .map(
+              (item) =>
+                `${item.name} (${item.size}, ${item.color}): ${item.requestedQuantity} → ${item.acceptedQuantity} guest units.`,
+            )
+            .join("\n");
+
+          toast.error(
+            adjustments.length === 1
+              ? "Cart quantity adjusted"
+              : "Cart quantities adjusted",
+            {
+              description,
+              duration: 5000,
+              descriptionClassName: "!text-white whitespace-pre-line",
+            },
+          );
+        }
+      }
+
+      // Support both existing and updated backend response formats
+      return response.data.cart ?? response.data;
     } catch (error) {
       return rejectWithValue(
         error.response?.data || {
@@ -149,6 +274,9 @@ export const mergeCart = createAsyncThunk(
         },
       );
     }
+  },
+  {
+    condition: canModifyCart,
   },
 );
 
@@ -210,7 +338,9 @@ export const recoverPendingCartMerge = createAsyncThunk(
   },
   {
     condition: (_, { getState }) => {
-      return !getState().cart.recovering;
+      return (
+        !getState().cart.recovering && !getState().cart.activeReconcileRequestId
+      );
     },
   },
 );
@@ -225,6 +355,7 @@ const cartSlice = createSlice({
     activeMergeRequestId: null,
     activeRecoveryRequestId: null,
     activeFetchRequestId: null,
+    activeReconcileRequestId: null,
     activeAddRequestId: null,
     activeUpdateRequestId: null,
     activeRemoveRequestId: null,
@@ -238,6 +369,7 @@ const cartSlice = createSlice({
       state.activeMergeRequestId = null;
       state.activeRecoveryRequestId = null;
       state.activeFetchRequestId = null;
+      state.activeReconcileRequestId = null;
       state.activeAddRequestId = null;
       state.activeUpdateRequestId = null;
       state.activeRemoveRequestId = null;
@@ -270,6 +402,32 @@ const cartSlice = createSlice({
           action.payload?.message ||
           action.error?.message ||
           "Failed to fetch cart";
+      })
+
+      // Reconcile Cart
+      .addCase(reconcileCart.pending, (state, action) => {
+        state.loading = true;
+        state.error = null;
+        state.activeReconcileRequestId = action.meta.requestId;
+      })
+      .addCase(reconcileCart.fulfilled, (state, action) => {
+        if (state.activeReconcileRequestId !== action.meta.requestId) return;
+
+        state.loading = false;
+        state.activeReconcileRequestId = null;
+        state.cart = action.payload.cart;
+
+        saveCartToStorage(action.payload.cart);
+      })
+      .addCase(reconcileCart.rejected, (state, action) => {
+        if (state.activeReconcileRequestId !== action.meta.requestId) return;
+
+        state.loading = false;
+        state.activeReconcileRequestId = null;
+        state.error =
+          action.payload?.message ||
+          action.error?.message ||
+          "Failed to validate cart.";
       })
 
       // Add to Cart
@@ -388,6 +546,7 @@ const cartSlice = createSlice({
         state.activeMergeRequestId = null;
         state.activeRecoveryRequestId = null;
         state.activeFetchRequestId = null;
+        state.activeReconcileRequestId = null;
         state.activeAddRequestId = null;
         state.activeUpdateRequestId = null;
         state.activeRemoveRequestId = null;
@@ -400,6 +559,7 @@ const cartSlice = createSlice({
         state.activeMergeRequestId = null;
         state.activeRecoveryRequestId = null;
         state.activeFetchRequestId = null;
+        state.activeReconcileRequestId = null;
         state.activeAddRequestId = null;
         state.activeUpdateRequestId = null;
         state.activeRemoveRequestId = null;
@@ -410,6 +570,7 @@ const cartSlice = createSlice({
         state.activeMergeRequestId = null;
         state.activeRecoveryRequestId = null;
         state.activeFetchRequestId = null;
+        state.activeReconcileRequestId = null;
         state.activeAddRequestId = null;
         state.activeUpdateRequestId = null;
         state.activeRemoveRequestId = null;

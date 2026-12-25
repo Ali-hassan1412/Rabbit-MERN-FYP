@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
-  fetchCart,
+  reconcileCart,
   recoverPendingCartMerge,
 } from "../../redux/slices/cartSlice";
 import { toast } from "sonner";
@@ -13,7 +13,7 @@ const UserLayout = () => {
   const dispatch = useDispatch();
   const { guestId } = useSelector((state) => state.auth);
 
-  // Recover pending cart merges before fetching the latest cart
+  // Recover pending cart merges before reconciling the latest cart
   useEffect(() => {
     let cancelled = false;
 
@@ -34,7 +34,7 @@ const UserLayout = () => {
           return;
         }
 
-        await dispatch(fetchCart({ guestId })).unwrap();
+        await dispatch(reconcileCart({ guestId })).unwrap();
       } catch (error) {
         if (cancelled || error?.name === "ConditionError") return;
 

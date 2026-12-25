@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const Order = require("../models/Order");
 const { protect } = require("../middleware/authMiddleware");
 
@@ -25,16 +26,30 @@ router.get("/my-orders", protect, async (req, res) => {
 // @access Private
 router.get("/:id", protect, async (req, res) => {
   try {
-    const order = await Order.findById(req.params.id).populate(
-      "user",
-      "name email",
-    );
-
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(400).json({
+        message: "Invalid order ID",
+      });
     }
 
-    // Return the full orders details
+    const filter = {
+      _id: req.params.id,
+    };
+
+    // Customers can only access their own orders.
+    // Administrators can access all orders.
+    if (req.user.role !== "admin") {
+      filter.user = req.user._id;
+    }
+
+    const order = await Order.findOne(filter).populate("user", "name email");
+
+    if (!order) {
+      return res.status(404).json({
+        message: "Order not found",
+      });
+    }
+
     res.json(order);
   } catch (error) {
     console.error(error);

@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
+const { isValidProductVariant } = require("../utils/productValidation");
 const { protect, optionalAuth } = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -13,6 +14,31 @@ const isValidGuestId = (guestId) => {
     /^guest_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
       guestId,
     )
+  );
+};
+
+// Validate cart quantity
+const isValidQuantity = (quantity, allowZero = false) => {
+  return Number.isSafeInteger(quantity) && quantity >= (allowZero ? 0 : 1);
+};
+
+// Calculate total quantity of a product across all cart variants
+const getProductCartQuantity = (cart, productId) => {
+  return (cart?.products || []).reduce((total, item) => {
+    if (item.productId.toString() === productId.toString()) {
+      return total + item.quantity;
+    }
+
+    return total;
+  }, 0);
+};
+
+// Validate requested quantity against available stock
+const hasEnoughStock = (product, requestedQuantity) => {
+  return (
+    isValidQuantity(product.countInStock, true) &&
+    isValidQuantity(requestedQuantity, true) &&
+    requestedQuantity <= product.countInStock
   );
 };
 
@@ -29,23 +55,153 @@ const getCart = async (userId, guestId) => {
   return null;
 };
 
+// Reconcile cart items with current product availability
+const reconcileCart = async (cart, session) => {
+  const adjustments = [];
+  const validProducts = [];
+  const allocatedStock = new Map();
+
+  for (const item of cart.products) {
+    const product = await Product.findById(item.productId).session(session);
+
+    const requestedQuantity = item.quantity;
+    let acceptedQuantity = 0;
+    let reason = "";
+
+    if (!product) {
+      reason = "Product no longer exists.";
+    } else if (!product.isPublished) {
+      reason = "Product is no longer available.";
+    } else if (!isValidProductVariant(product, item.size, item.color)) {
+      reason = "Selected size or color is no longer available.";
+    } else if (!isValidQuantity(product.countInStock, true)) {
+      throw new Error("Invalid product stock.");
+    } else if (!isValidQuantity(requestedQuantity)) {
+      throw new Error("Invalid cart quantity.");
+    } else {
+      const productId = product._id.toString();
+
+      const alreadyAllocated = allocatedStock.get(productId) || 0;
+
+      const availableQuantity = Math.max(
+        0,
+        product.countInStock - alreadyAllocated,
+      );
+
+      acceptedQuantity = Math.min(requestedQuantity, availableQuantity);
+
+      if (acceptedQuantity < requestedQuantity) {
+        reason =
+          acceptedQuantity === 0
+            ? "No remaining stock is available."
+            : "Available stock has been reduced.";
+      }
+
+      allocatedStock.set(productId, alreadyAllocated + acceptedQuantity);
+    }
+
+    if (acceptedQuantity !== requestedQuantity) {
+      adjustments.push({
+        productId: item.productId,
+        name: product?.name || item.name,
+        size: item.size,
+        color: item.color,
+        requestedQuantity,
+        acceptedQuantity,
+        reason,
+      });
+    }
+
+    if (acceptedQuantity > 0) {
+      validProducts.push({
+        ...item.toObject(),
+        quantity: acceptedQuantity,
+      });
+    }
+  }
+
+  if (adjustments.length > 0) {
+    cart.products = validProducts;
+
+    cart.totalPrice = cart.products.reduce(
+      (total, item) => total + item.price * item.quantity,
+      0,
+    );
+
+    await cart.save({ session });
+  }
+
+  return { cart, adjustments };
+};
+
 // Create the cart - @route POST /api/cart
 // @desc Add a product to the cart for a guest or logged in user
 // @access Public
 router.post("/", optionalAuth, async (req, res) => {
   const { productId, quantity, size, color, guestId } = req.body;
   const userId = req.user?._id;
+
+  if (!isValidQuantity(quantity)) {
+    return res.status(400).json({
+      message: "Quantity must be a positive whole number.",
+    });
+  }
+
   if (!userId && !isValidGuestId(guestId)) {
     return res.status(400).json({
       message: "A valid guest ID is required.",
     });
   }
   try {
-    const product = await Product.findById(productId);
-    if (!product) return res.status(404).json({ message: "Product not found" });
+    const product = await Product.findOne({
+      _id: productId,
+      isPublished: true,
+    });
+
+    if (!product) {
+      return res.status(404).json({
+        code: "PRODUCT_UNAVAILABLE",
+        message: "This product is currently unavailable.",
+      });
+    }
+
+    // Validate selected size and color
+    if (!isValidProductVariant(product, size, color)) {
+      return res.status(400).json({
+        code: "INVALID_VARIANT",
+        message: "Please select a valid size and color for this product.",
+      });
+    }
 
     // Determine if the user is logged in or guest
     let cart = await getCart(userId, guestId);
+
+    // Calculate existing quantity across all product variants
+    const existingQuantity = getProductCartQuantity(cart, product._id);
+    const requestedQuantity = existingQuantity + quantity;
+
+    // Prevent combined quantity overflow
+    if (!isValidQuantity(requestedQuantity)) {
+      return res.status(400).json({
+        message: "The combined quantity exceeds the allowed range.",
+      });
+    }
+
+    // Validate available product stock
+    if (!hasEnoughStock(product, requestedQuantity)) {
+      const availableQuantity = isValidQuantity(product.countInStock, true)
+        ? Math.max(0, product.countInStock - existingQuantity)
+        : 0;
+
+      return res.status(400).json({
+        code: "INSUFFICIENT_STOCK",
+        message:
+          availableQuantity === 0
+            ? "No additional stock is available for this product."
+            : `You can only add ${availableQuantity} more unit(s) of this product.`,
+        availableQuantity,
+      });
+    }
 
     // if the cart exists, update it
     if (cart) {
@@ -57,7 +213,7 @@ router.post("/", optionalAuth, async (req, res) => {
       );
 
       if (productIndex > -1) {
-        // If the product already exists, update the quantity
+        // Increase the existing variant quantity
         cart.products[productIndex].quantity += quantity;
       } else {
         // add new product
@@ -111,6 +267,12 @@ router.post("/", optionalAuth, async (req, res) => {
 router.put("/", optionalAuth, async (req, res) => {
   const { productId, quantity, size, color, guestId } = req.body;
   const userId = req.user?._id;
+
+  if (!isValidQuantity(quantity, true)) {
+    return res.status(400).json({
+      message: "Quantity must be a non-negative whole number.",
+    });
+  }
   if (!userId && !isValidGuestId(guestId)) {
     return res.status(400).json({
       message: "A valid guest ID is required.",
@@ -129,11 +291,70 @@ router.put("/", optionalAuth, async (req, res) => {
     );
 
     if (productIndex > -1) {
-      // update quantity
+      // Update quantity
       if (quantity > 0) {
+        const currentQuantity = cart.products[productIndex].quantity;
+
+        // Validate stock when increasing quantity
+        if (quantity > currentQuantity) {
+          const product = await Product.findOne({
+            _id: productId,
+            isPublished: true,
+          });
+
+          if (!product) {
+            return res.status(404).json({
+              code: "PRODUCT_UNAVAILABLE",
+              message: "This product is currently unavailable.",
+            });
+          }
+
+          // Validate selected size and color
+          if (!isValidProductVariant(product, size, color)) {
+            return res.status(400).json({
+              code: "INVALID_VARIANT",
+              message: "The selected size or color is no longer available.",
+            });
+          }
+
+          // Calculate quantity across all variants
+          const existingQuantity = getProductCartQuantity(cart, product._id);
+
+          const otherVariantsQuantity = existingQuantity - currentQuantity;
+
+          const requestedQuantity = otherVariantsQuantity + quantity;
+
+          // Prevent combined quantity overflow
+          if (!isValidQuantity(requestedQuantity)) {
+            return res.status(400).json({
+              message: "The combined quantity exceeds the allowed range.",
+            });
+          }
+
+          // Validate available stock
+          if (!hasEnoughStock(product, requestedQuantity)) {
+            const availableQuantity = isValidQuantity(
+              product.countInStock,
+              true,
+            )
+              ? Math.max(0, product.countInStock - otherVariantsQuantity)
+              : 0;
+
+            return res.status(400).json({
+              code: "INSUFFICIENT_STOCK",
+              message:
+                availableQuantity === 0
+                  ? "No stock is available for this variant."
+                  : `You can only have ${availableQuantity} unit(s) of this variant in your cart.`,
+              availableQuantity,
+            });
+          }
+        }
+
         cart.products[productIndex].quantity = quantity;
       } else {
-        cart.products.splice(productIndex, 1); // Remove product if quantity is 0
+        // Allow removal even if the product is out of stock
+        cart.products.splice(productIndex, 1);
       }
 
       cart.totalPrice = cart.products.reduce(
@@ -220,6 +441,60 @@ router.get("/", optionalAuth, async (req, res) => {
   }
 });
 
+// Reconcile Cart - @route POST /api/cart/reconcile
+// @desc Automatically correct unavailable cart items
+// @access Public
+router.post("/reconcile", optionalAuth, async (req, res) => {
+  const { guestId } = req.body;
+  const userId = req.user?._id;
+
+  if (!userId && !isValidGuestId(guestId)) {
+    return res.status(400).json({
+      message: "A valid guest ID is required.",
+    });
+  }
+
+  let session;
+
+  try {
+    session = await mongoose.startSession();
+
+    let result;
+
+    await session.withTransaction(async () => {
+      const cart = await Cart.findOne(
+        userId ? { user: userId } : { guestId, user: null },
+      ).session(session);
+
+      if (!cart) {
+        result = {
+          cart: {
+            products: [],
+            totalPrice: 0,
+          },
+          adjustments: [],
+        };
+
+        return;
+      }
+
+      result = await reconcileCart(cart, session);
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("Cart reconciliation error:", error);
+
+    return res.status(500).json({
+      message: "Unable to validate your cart. Please try again.",
+    });
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
+  }
+});
+
 // Merge Cart - @route POST /api/cart/merge
 // @desc Merge guest cart into user cart on login
 // @access Private
@@ -236,10 +511,12 @@ router.post("/merge", protect, async (req, res) => {
 
   try {
     let mergedCart;
+    let adjustments = [];
 
     await session.withTransaction(async () => {
       // Reset results in case the transaction is retried
       mergedCart = null;
+      adjustments = [];
 
       // Find guest cart and user cart
       const guestCart = await Cart.findOne({
@@ -259,58 +536,112 @@ router.post("/merge", protect, async (req, res) => {
         return;
       }
 
-      if (userCart) {
-        // Merge guest products into the existing user cart
-        guestCart.products.forEach((guestItem) => {
-          const productIndex = userCart.products.findIndex(
-            (item) =>
-              item.productId.toString() === guestItem.productId.toString() &&
-              item.size === guestItem.size &&
-              item.color === guestItem.color,
-          );
-
-          if (productIndex > -1) {
-            userCart.products[productIndex].quantity += guestItem.quantity;
-          } else {
-            userCart.products.push(guestItem);
-          }
+      // Use the existing user cart or initialize a new cart
+      const targetCart =
+        userCart ||
+        new Cart({
+          user: req.user._id,
+          products: [],
+          totalPrice: 0,
         });
 
-        // Recalculate total price
-        userCart.totalPrice = userCart.products.reduce(
-          (acc, item) => acc + item.price * item.quantity,
-          0,
-        );
+      // Merge guest products within available stock
+      for (const guestItem of guestCart.products) {
+        const product = await Product.findOne({
+          _id: guestItem.productId,
+          isPublished: true,
+        }).session(session);
 
-        await userCart.save({ session });
+        const requestedQuantity = guestItem.quantity;
 
-        // Delete guest cart within the same transaction
-        const deletedCart = await Cart.findOneAndDelete(
-          {
-            _id: guestCart._id,
-            guestId,
-            user: null,
-          },
-          { session },
-        );
-
-        if (!deletedCart) {
-          throw new Error("Guest cart could not be deleted");
+        // Validate guest quantity
+        if (!isValidQuantity(requestedQuantity)) {
+          throw new Error("Invalid guest cart quantity.");
         }
 
-        mergedCart = userCart;
-      } else {
-        // Assign guest cart to the authenticated user
-        guestCart.user = req.user._id;
-        guestCart.guestId = undefined;
+        // Calculate existing quantity across all variants
+        const existingQuantity = getProductCartQuantity(
+          targetCart,
+          guestItem.productId,
+        );
 
-        await guestCart.save({ session });
+        // Calculate remaining available stock for a valid variant
+        const availableQuantity =
+          product &&
+          isValidProductVariant(product, guestItem.size, guestItem.color) &&
+          isValidQuantity(product.countInStock, true) &&
+          isValidQuantity(existingQuantity, true)
+            ? Math.max(0, product.countInStock - existingQuantity)
+            : 0;
 
-        mergedCart = guestCart;
+        const acceptedQuantity = Math.min(requestedQuantity, availableQuantity);
+
+        // Record stock adjustments for frontend notifications
+        if (acceptedQuantity < requestedQuantity) {
+          adjustments.push({
+            productId: guestItem.productId,
+            name: product?.name || guestItem.name,
+            size: guestItem.size,
+            color: guestItem.color,
+            requestedQuantity,
+            acceptedQuantity,
+          });
+        }
+
+        // Skip unavailable products
+        if (acceptedQuantity === 0) continue;
+
+        const productIndex = targetCart.products.findIndex(
+          (item) =>
+            item.productId.toString() === guestItem.productId.toString() &&
+            item.size === guestItem.size &&
+            item.color === guestItem.color,
+        );
+
+        if (productIndex > -1) {
+          targetCart.products[productIndex].quantity += acceptedQuantity;
+        } else {
+          targetCart.products.push({
+            productId: guestItem.productId,
+            name: guestItem.name,
+            image: guestItem.image,
+            price: guestItem.price,
+            size: guestItem.size,
+            color: guestItem.color,
+            quantity: acceptedQuantity,
+          });
+        }
       }
+
+      // Recalculate total price
+      targetCart.totalPrice = targetCart.products.reduce(
+        (acc, item) => acc + item.price * item.quantity,
+        0,
+      );
+
+      await targetCart.save({ session });
+
+      // Delete guest cart within the same transaction
+      const deletedCart = await Cart.findOneAndDelete(
+        {
+          _id: guestCart._id,
+          guestId,
+          user: null,
+        },
+        { session },
+      );
+
+      if (!deletedCart) {
+        throw new Error("Guest cart could not be deleted");
+      }
+
+      mergedCart = targetCart;
     });
 
-    return res.status(200).json(mergedCart);
+    return res.status(200).json({
+      cart: mergedCart,
+      adjustments,
+    });
   } catch (error) {
     console.error("Cart merge error:", error);
 

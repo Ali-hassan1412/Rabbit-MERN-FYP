@@ -19,11 +19,22 @@ const orderItemSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
-    size: String,
-    color: String,
+    size: {
+      type: String,
+      required: true,
+    },
+    color: {
+      type: String,
+      required: true,
+    },
     quantity: {
       type: Number,
       required: true,
+      min: 1,
+      validate: {
+        validator: Number.isSafeInteger,
+        message: "Quantity must be a positive whole number.",
+      },
     },
   },
   { _id: false },
@@ -31,6 +42,11 @@ const orderItemSchema = new mongoose.Schema(
 
 const orderSchema = new mongoose.Schema(
   {
+    checkoutId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Checkout",
+      immutable: true,
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -82,6 +98,17 @@ const orderSchema = new mongoose.Schema(
     },
   },
   { timestamps: true },
+);
+
+// Prevent multiple orders from the same checkout
+orderSchema.index(
+  { checkoutId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      checkoutId: { $type: "objectId" },
+    },
+  },
 );
 
 module.exports = mongoose.model("order", orderSchema);

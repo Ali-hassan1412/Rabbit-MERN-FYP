@@ -1,19 +1,31 @@
 import { RiDeleteBin3Line } from "react-icons/ri";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import {
   removeFromCart,
   updateCartItemQuantity,
 } from "../../redux/slices/cartSlice";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 
 const CartContents = ({ cart, userId, guestId }) => {
   const dispatch = useDispatch();
 
+  const { loading, recovering, activeReconcileRequestId } = useSelector(
+    (state) => state.cart,
+  );
+
+  const isCartBusy = loading || recovering || !!activeReconcileRequestId;
+
   // Handle adding or subtracting to cart
-  const handleAddToCart = (productId, delta, quantity, size, color) => {
+  const handleAddToCart = async (productId, delta, quantity, size, color) => {
+    if (isCartBusy) return;
+
     const newQuantity = quantity + delta;
-    if (newQuantity >= 1) {
-      dispatch(
+
+    if (newQuantity < 1) return;
+
+    try {
+      await dispatch(
         updateCartItemQuantity({
           productId,
           quantity: newQuantity,
@@ -22,12 +34,26 @@ const CartContents = ({ cart, userId, guestId }) => {
           size,
           color,
         }),
-      );
+      ).unwrap();
+    } catch (error) {
+      toast.error(error?.message || "Failed to update cart quantity.", {
+        duration: 2500,
+      });
     }
   };
 
-  const handleRemoveFromCart = (productId, size, color) => {
-    dispatch(removeFromCart({ productId, guestId, userId, size, color }));
+  const handleRemoveFromCart = async (productId, size, color) => {
+    if (isCartBusy) return;
+
+    try {
+      await dispatch(
+        removeFromCart({ productId, guestId, userId, size, color }),
+      ).unwrap();
+    } catch (error) {
+      toast.error(error?.message || "Failed to remove product from cart.", {
+        duration: 2500,
+      });
+    }
   };
 
   return (
@@ -66,7 +92,8 @@ const CartContents = ({ cart, userId, guestId }) => {
                       product.color,
                     )
                   }
-                  className="border rounded px-2 py-1 text-xl font-medium cursor-pointer"
+                  disabled={isCartBusy}
+                  className="border rounded px-2 py-1 text-xl font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   -
                 </button>
@@ -81,7 +108,8 @@ const CartContents = ({ cart, userId, guestId }) => {
                       product.color,
                     )
                   }
-                  className="border rounded px-2 py-1 text-xl font-medium cursor-pointer"
+                  disabled={isCartBusy}
+                  className="border rounded px-2 py-1 text-xl font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   +
                 </button>
@@ -98,7 +126,8 @@ const CartContents = ({ cart, userId, guestId }) => {
                   product.color,
                 )
               }
-              className="cursor-pointer"
+              disabled={isCartBusy}
+              className="cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <RiDeleteBin3Line className="h-6 w-6 mt-2 text-red-600" />
             </button>

@@ -7,7 +7,7 @@ import {
   fetchProductDetails,
   fetchSimilarProducts,
 } from "../../redux/slices/productsSlice";
-import { addToCart } from "../../redux/slices/cartSlice";
+import { addToCart, reconcileCart } from "../../redux/slices/cartSlice";
 import { colornames } from "color-name-list";
 
 const ProductDetails = ({ productId }) => {
@@ -19,13 +19,39 @@ const ProductDetails = ({ productId }) => {
     (state) => state.products,
   );
   const { user, guestId } = useSelector((state) => state.auth);
-  const { cart } = useSelector((state) => state.cart);
+  const {
+    cart,
+    loading: cartLoading,
+    recovering,
+    activeReconcileRequestId,
+  } = useSelector((state) => state.cart);
 
-  const handleCheckout = () => {
-    if (!user) {
-      navigate("/login?redirect=checkout");
-    } else {
-      navigate("/checkout");
+  const isCartBusy = cartLoading || recovering || !!activeReconcileRequestId;
+
+  const handleCheckout = async () => {
+    if (isCartBusy || isButtonDisabled) return;
+
+    try {
+      const result = await dispatch(reconcileCart({ guestId })).unwrap();
+
+      // Allow the customer to review any cart adjustments
+      if (result.adjustments.length > 0) return;
+
+      // Prevent checkout if the cart is empty
+      if (!result.cart?.products?.length) return;
+
+      if (!user) {
+        navigate("/login?redirect=checkout");
+      } else {
+        navigate("/checkout");
+      }
+    } catch (error) {
+      if (error?.name === "ConditionError") return;
+
+      toast.error(
+        error?.message || "Unable to validate your cart. Please try again.",
+        { duration: 2500 },
+      );
     }
   };
 
@@ -37,12 +63,65 @@ const ProductDetails = ({ productId }) => {
 
   const productFetchId = productId || id;
 
+  // Calculate total product quantity already in the cart
+  const quantityInCart = (cart?.products || []).reduce(
+    (total, item) =>
+      item.productId === productFetchId ? total + item.quantity : total,
+    0,
+  );
+
+  // Calculate remaining available stock
+  const availableStock = Math.max(
+    0,
+    (selectedProduct?.countInStock ?? 0) - quantityInCart,
+  );
+
+  const isOutOfStock = selectedProduct?.countInStock === 0;
+
+  const isSizeValid = selectedProduct?.sizes?.includes(selectedSize) || false;
+
+  const isColorValid =
+    selectedProduct?.colors?.includes(selectedColor) || false;
+
+  const areOptionsDisabled = isOutOfStock || isButtonDisabled || isCartBusy;
+
+  const isAddToCartDisabled =
+    areOptionsDisabled ||
+    availableStock === 0 ||
+    quantity < 1 ||
+    quantity > availableStock;
+
   useEffect(() => {
     if (productFetchId) {
       dispatch(fetchProductDetails(productFetchId));
       dispatch(fetchSimilarProducts({ id: productFetchId }));
     }
   }, [dispatch, productFetchId]);
+  // Reset selections when switching products
+  useEffect(() => {
+    setSelectedSize("");
+    setSelectedColor("");
+    setQuantity(1);
+    setMainImage(null);
+  }, [productFetchId]);
+
+  // Keep quantity within available stock
+  useEffect(() => {
+    setQuantity((prev) =>
+      availableStock === 0 ? 0 : Math.min(Math.max(prev, 1), availableStock),
+    );
+  }, [availableStock, productFetchId]);
+
+  // Clear selections that are no longer available
+  useEffect(() => {
+    setSelectedSize((prev) =>
+      selectedProduct?.sizes?.includes(prev) ? prev : "",
+    );
+
+    setSelectedColor((prev) =>
+      selectedProduct?.colors?.includes(prev) ? prev : "",
+    );
+  }, [selectedProduct]);
 
   useEffect(() => {
     if (selectedProduct?.images?.length > 0) {
@@ -52,14 +131,30 @@ const ProductDetails = ({ productId }) => {
 
   // function for inc and dec in Quantity
   const handleQuantityChange = (action) => {
-    if (action === "plus") setQuantity((prev) => prev + 1);
-    if (action === "minus" && quantity > 1) setQuantity((prev) => prev - 1);
+    if (areOptionsDisabled || availableStock === 0) return;
+
+    if (action === "plus" && quantity < availableStock) {
+      setQuantity((prev) => Math.min(prev + 1, availableStock));
+    }
+
+    if (action === "minus" && quantity > 1) {
+      setQuantity((prev) => Math.max(prev - 1, 1));
+    }
   };
 
   const handleAddToCart = () => {
-    if (!selectedSize || !selectedColor) {
-      toast.error("Please select a size and color before adding to cart.", {
-        duration: 1500,
+    if (isAddToCartDisabled) return;
+
+    if (!isSizeValid) {
+      toast.error("Please select a size.", {
+        duration: 2000,
+      });
+      return;
+    }
+
+    if (!isColorValid) {
+      toast.error("Please select a color.", {
+        duration: 2000,
       });
       return;
     }
@@ -203,7 +298,10 @@ const ProductDetails = ({ productId }) => {
                     <button
                       key={color}
                       onClick={() => setSelectedColor(color)}
-                      className={`w-8 h-8 rounded-full border border-gray-300 cursor-pointer transition hover:scale-105 ${
+                      disabled={areOptionsDisabled}
+                      aria-label={color}
+                      aria-pressed={selectedColor === color}
+                      className={`w-8 h-8 rounded-full border border-gray-300 cursor-pointer transition enabled:hover:scale-105 disabled:opacity-40 disabled:cursor-not-allowed ${
                         selectedColor === color ? "ring-2 ring-blue-500" : ""
                       }`}
                       style={{
@@ -226,7 +324,9 @@ const ProductDetails = ({ productId }) => {
                     <button
                       key={size}
                       onClick={() => setSelectedSize(size)}
-                      className={`px-4 py-2 rounded border cursor-pointer ${
+                      disabled={areOptionsDisabled}
+                      aria-pressed={selectedSize === size}
+                      className={`px-4 py-2 rounded border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                         selectedSize === size ? "bg-black text-white" : ""
                       }`}
                     >
@@ -242,14 +342,26 @@ const ProductDetails = ({ productId }) => {
                 <div className="flex items-center space-x-4 mt-2">
                   <button
                     onClick={() => handleQuantityChange("minus")}
-                    className="px-2 py-1 bg-gray-200 rounded text-lg cursor-pointer"
+                    disabled={
+                      areOptionsDisabled ||
+                      availableStock === 0 ||
+                      quantity <= 1
+                    }
+                    className="px-2 py-1 bg-gray-200 rounded text-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     -
                   </button>
-                  <span className="text-lg">{quantity}</span>
+                  <span className="text-lg">
+                    {availableStock === 0 ? 0 : quantity}
+                  </span>
                   <button
                     onClick={() => handleQuantityChange("plus")}
-                    className="px-2 py-1 bg-gray-200 rounded text-lg cursor-pointer"
+                    disabled={
+                      areOptionsDisabled ||
+                      availableStock === 0 ||
+                      quantity >= availableStock
+                    }
+                    className="px-2 py-1 bg-gray-200 rounded text-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     +
                   </button>
@@ -259,23 +371,28 @@ const ProductDetails = ({ productId }) => {
               {/* Add to Cart */}
               <button
                 onClick={handleAddToCart}
-                disabled={isButtonDisabled}
-                className={`bg-black text-white py-2 px-6 rounded w-full mb-4 cursor-pointer ${
-                  isButtonDisabled
-                    ? "cursor-not-allowed opacity-50"
-                    : "hover:bg-gray-900"
-                }`}
+                disabled={isAddToCartDisabled}
+                className="bg-black text-white py-2 px-6 rounded w-full mb-4 cursor-pointer enabled:hover:bg-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isButtonDisabled ? "Adding..." : "ADD TO CART"}
+                {isButtonDisabled
+                  ? "Adding..."
+                  : isOutOfStock
+                    ? "OUT OF STOCK"
+                    : availableStock === 0
+                      ? "ALL AVAILABLE STOCK IN CART"
+                      : "ADD TO CART"}
               </button>
 
               {/* Go to Checkout */}
               {cart?.products?.length > 0 && (
                 <button
                   onClick={handleCheckout}
-                  className="block w-full text-center border border-black text-black py-2 px-6 rounded mb-4 hover:ring-black hover:ring transition-all duration-300 cursor-pointer"
+                  disabled={isCartBusy || isButtonDisabled}
+                  className="block w-full text-center border border-black text-black py-2 px-6 rounded mb-4 enabled:hover:ring-black enabled:hover:ring transition-all duration-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  GO TO CHECKOUT
+                  {activeReconcileRequestId
+                    ? "VALIDATING CART..."
+                    : "GO TO CHECKOUT"}
                 </button>
               )}
 

@@ -57,7 +57,7 @@ const CollectionPage = () => {
       return category;
     }
 
-    return "All Collection";
+    return "All Collections";
   };
 
   return (

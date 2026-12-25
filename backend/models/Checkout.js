@@ -22,6 +22,11 @@ const checkoutItemSchema = new mongoose.Schema(
     quantity: {
       type: Number,
       required: true,
+      min: 1,
+      validate: {
+        validator: Number.isSafeInteger,
+        message: "Quantity must be a positive whole number.",
+      },
     },
     size: {
       type: String,
@@ -41,6 +46,11 @@ const checkoutSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+    },
+    cartId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Cart",
+      immutable: true,
     },
     checkoutItems: [checkoutItemSchema],
     shippingAddress: {

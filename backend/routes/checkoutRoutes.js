@@ -1,4 +1,6 @@
 const express = require("express");
+const mongoose = require("mongoose");
+const { isValidProductVariant } = require("../utils/productValidation");
 const Checkout = require("../models/Checkout");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
@@ -6,6 +8,48 @@ const Order = require("../models/Order");
 const { protect } = require("../middleware/authMiddleware");
 
 const router = express.Router();
+
+// Create controlled checkout errors
+const createCheckoutError = (status, code, message) => {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  return error;
+};
+
+// Validate product quantity
+const isValidQuantity = (quantity, allowZero = false) => {
+  return Number.isSafeInteger(quantity) && quantity >= (allowZero ? 0 : 1);
+};
+
+// Validate requested quantity against available stock
+const hasEnoughStock = (product, requestedQuantity) => {
+  return (
+    isValidQuantity(product.countInStock, true) &&
+    isValidQuantity(requestedQuantity) &&
+    requestedQuantity <= product.countInStock
+  );
+};
+
+// Compare cart and checkout items regardless of their order
+const getCartSignature = (items) => {
+  return JSON.stringify(
+    items
+      .map((item) =>
+        JSON.stringify([
+          item.productId.toString().toLowerCase(),
+          item.size,
+          item.color,
+          item.quantity,
+        ]),
+      )
+      .sort(),
+  );
+};
+
+const hasMatchingCartItems = (cartItems, checkoutItems) => {
+  return getCartSignature(cartItems) === getCartSignature(checkoutItems);
+};
 
 // @route POST /api/checkout
 // @desc Create a new checkout session
@@ -25,9 +69,28 @@ router.post("/", protect, async (req, res) => {
   try {
     // Create a new checkout session
     const validatedItems = [];
+    const productQuantities = new Map();
     let totalPrice = 0;
 
     for (const item of checkoutItems) {
+      if (
+        !item ||
+        typeof item.productId !== "string" ||
+        !mongoose.isObjectIdOrHexString(item.productId)
+      ) {
+        return res.status(400).json({
+          code: "INVALID_PRODUCT_ID",
+          message: "Invalid product ID.",
+        });
+      }
+
+      if (!isValidQuantity(item.quantity)) {
+        return res.status(400).json({
+          code: "INVALID_QUANTITY",
+          message: "Quantity must be a positive whole number.",
+        });
+      }
+
       const product = await Product.findOne({
         _id: item.productId,
         isPublished: true,
@@ -35,15 +98,47 @@ router.post("/", protect, async (req, res) => {
 
       if (!product) {
         return res.status(400).json({
-          message: "A product is no longer available.",
+          code: "PRODUCT_UNAVAILABLE",
+          message: `${item.name || "A product"} is no longer available. Please update your cart.`,
         });
       }
 
-      if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+      // Validate selected size and color
+      if (!isValidProductVariant(product, item.size, item.color)) {
         return res.status(400).json({
-          message: "Invalid product quantity.",
+          code: "INVALID_VARIANT",
+          message: `The selected size or color for ${product.name} is no longer available.`,
         });
       }
+
+      // Calculate combined quantity across all variants
+      const productId = product._id.toString();
+
+      const existingQuantity = productQuantities.get(productId) || 0;
+
+      const requestedQuantity = existingQuantity + item.quantity;
+
+      // Prevent combined quantity overflow
+      if (!isValidQuantity(requestedQuantity)) {
+        return res.status(400).json({
+          code: "INVALID_QUANTITY",
+          message: "The combined quantity exceeds the allowed range.",
+        });
+      }
+
+      // Validate available product stock
+      if (!hasEnoughStock(product, requestedQuantity)) {
+        return res.status(400).json({
+          code: "INSUFFICIENT_STOCK",
+          message: `Insufficient stock for ${product.name}. Please update your cart.`,
+          availableQuantity: isValidQuantity(product.countInStock, true)
+            ? product.countInStock
+            : 0,
+        });
+      }
+
+      // Store combined product quantity
+      productQuantities.set(productId, requestedQuantity);
 
       const price = product.price;
 
@@ -62,8 +157,26 @@ router.post("/", protect, async (req, res) => {
       totalPrice += price * item.quantity;
     }
 
+    // Verify that checkout items match the customer's current cart
+    const cart = await Cart.findOne({
+      user: req.user._id,
+    });
+
+    if (
+      !cart ||
+      !cart.products.length ||
+      !hasMatchingCartItems(cart.products, validatedItems)
+    ) {
+      return res.status(409).json({
+        code: "CART_CHANGED",
+        message:
+          "Your cart has changed. Please review your cart and try again.",
+      });
+    }
+
     // Create a new checkout session
     const newCheckout = await Checkout.create({
+      cartId: cart._id,
       user: req.user._id,
       checkoutItems: validatedItems,
       shippingAddress,
@@ -122,50 +235,253 @@ router.put("/:id/pay", protect, async (req, res) => {
 // @desc Finalize checkout and convert to an order after payment confirmation
 // @access Private
 router.post("/:id/finalize", protect, async (req, res) => {
-  try {
-    const checkout = await Checkout.findOne({
-      _id: req.params.id,
-      user: req.user._id,
-    });
+  let session;
 
-    if (!checkout) {
-      return res.status(404).json({ message: "Checkout not found" });
+  try {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(400).json({
+        code: "INVALID_CHECKOUT_ID",
+        message: "Invalid checkout ID.",
+      });
     }
 
-    if (
-      (checkout.isPaid || checkout.paymentMethod === "COD") &&
-      !checkout.isFinalized
-    ) {
-      // Create final order based on the checkout details
-      const finalOrder = await Order.create({
-        user: checkout.user,
-        orderItems: checkout.checkoutItems,
-        shippingAddress: checkout.shippingAddress,
-        paymentMethod: checkout.paymentMethod,
-        totalPrice: checkout.totalPrice,
-        isPaid: checkout.isPaid,
-        paidAt: checkout.isPaid ? checkout.paidAt : null,
-        isDelivered: false,
-        paymentStatus: checkout.isPaid ? "paid" : "pending",
-        paymentDetails: checkout.paymentDetails,
-      });
+    session = await mongoose.startSession();
 
-      // Mark the checkout as finalized
+    let finalOrder;
+    let alreadyFinalized = false;
+
+    await session.withTransaction(async () => {
+      finalOrder = null;
+      alreadyFinalized = false;
+
+      // Find checkout belonging to the logged-in user
+      const checkout = await Checkout.findOne({
+        _id: req.params.id,
+        user: req.user._id,
+      }).session(session);
+
+      if (!checkout) {
+        throw createCheckoutError(
+          404,
+          "CHECKOUT_NOT_FOUND",
+          "Checkout not found.",
+        );
+      }
+
+      // Safely return the existing order on repeated requests
+      if (checkout.isFinalized) {
+        const existingOrder = await Order.findOne({
+          checkoutId: checkout._id,
+          user: req.user._id,
+        }).session(session);
+
+        if (!existingOrder) {
+          throw createCheckoutError(
+            400,
+            "CHECKOUT_ALREADY_FINALIZED",
+            "Checkout already finalized.",
+          );
+        }
+
+        finalOrder = existingOrder;
+        alreadyFinalized = true;
+        return;
+      }
+
+      // Only Cash on Delivery is currently supported
+      if (checkout.paymentMethod !== "COD") {
+        throw createCheckoutError(
+          400,
+          "INVALID_PAYMENT_METHOD",
+          "Only Cash on Delivery is currently available.",
+        );
+      }
+
+      if (!checkout.checkoutItems.length) {
+        throw createCheckoutError(
+          400,
+          "EMPTY_CHECKOUT",
+          "Checkout contains no products.",
+        );
+      }
+
+      const productQuantities = new Map();
+
+      // Revalidate every checkout item
+      for (const item of checkout.checkoutItems) {
+        if (!isValidQuantity(item.quantity)) {
+          throw createCheckoutError(
+            400,
+            "INVALID_QUANTITY",
+            "Invalid product quantity.",
+          );
+        }
+
+        const product = await Product.findOne({
+          _id: item.productId,
+          isPublished: true,
+        }).session(session);
+
+        if (!product) {
+          throw createCheckoutError(
+            400,
+            "PRODUCT_UNAVAILABLE",
+            `${item.name} is no longer available. Please update your cart.`,
+          );
+        }
+
+        if (!isValidProductVariant(product, item.size, item.color)) {
+          throw createCheckoutError(
+            400,
+            "INVALID_VARIANT",
+            `The selected size or color for ${product.name} is no longer available.`,
+          );
+        }
+
+        const productId = product._id.toString();
+
+        const existingQuantity =
+          productQuantities.get(productId)?.quantity || 0;
+
+        const requestedQuantity = existingQuantity + item.quantity;
+
+        if (!isValidQuantity(requestedQuantity)) {
+          throw createCheckoutError(
+            400,
+            "INVALID_QUANTITY",
+            "The combined quantity exceeds the allowed range.",
+          );
+        }
+
+        if (!hasEnoughStock(product, requestedQuantity)) {
+          throw createCheckoutError(
+            400,
+            "INSUFFICIENT_STOCK",
+            `Insufficient stock for ${product.name}. Please update your cart.`,
+          );
+        }
+
+        productQuantities.set(productId, {
+          quantity: requestedQuantity,
+          name: product.name,
+        });
+      }
+
+      // Ensure the original cart still exists and remains unchanged
+      const cart = checkout.cartId
+        ? await Cart.findOne({
+            _id: checkout.cartId,
+            user: checkout.user,
+          }).session(session)
+        : null;
+
+      if (
+        !cart ||
+        !cart.products.length ||
+        !hasMatchingCartItems(cart.products, checkout.checkoutItems)
+      ) {
+        throw createCheckoutError(
+          409,
+          "CART_CHANGED",
+          "Your cart has changed. Please review your cart and try again.",
+        );
+      }
+
+      // Deduct stock once per product
+      for (const [productId, productData] of productQuantities) {
+        const updatedProduct = await Product.findOneAndUpdate(
+          {
+            _id: productId,
+            isPublished: true,
+            countInStock: {
+              $gte: productData.quantity,
+            },
+          },
+          {
+            $inc: {
+              countInStock: -productData.quantity,
+            },
+          },
+          {
+            session,
+            new: true,
+          },
+        );
+
+        if (!updatedProduct) {
+          throw createCheckoutError(
+            400,
+            "INSUFFICIENT_STOCK",
+            `Insufficient stock for ${productData.name}. Please update your cart.`,
+          );
+        }
+      }
+
+      // Create order within the transaction
+      const [createdOrder] = await Order.create(
+        [
+          {
+            checkoutId: checkout._id,
+            user: checkout.user,
+            orderItems: checkout.checkoutItems,
+            shippingAddress: checkout.shippingAddress,
+            paymentMethod: checkout.paymentMethod,
+            totalPrice: checkout.totalPrice,
+            isPaid: checkout.isPaid,
+            paidAt: checkout.isPaid ? checkout.paidAt : null,
+            isDelivered: false,
+            paymentStatus: checkout.isPaid ? "paid" : "pending",
+            paymentDetails: checkout.paymentDetails,
+          },
+        ],
+        { session },
+      );
+
+      // Mark checkout as finalized
       checkout.isFinalized = true;
       checkout.finalizedAt = Date.now();
-      await checkout.save();
 
-      // Delete the cart associated with the user
-      await Cart.findOneAndDelete({ user: checkout.user });
-      res.status(201).json(finalOrder);
-    } else if (checkout.isFinalized) {
-      res.status(400).json({ message: "Checkout already finalized" });
-    } else {
-      res.status(400).json({ message: "Checkout is not paid" });
-    }
+      await checkout.save({ session });
+
+      // Delete only the validated cart within the transaction
+      const deletedCart = await Cart.findOneAndDelete(
+        {
+          _id: cart._id,
+          user: checkout.user,
+        },
+        { session },
+      );
+
+      if (!deletedCart) {
+        throw createCheckoutError(
+          409,
+          "CART_CHANGED",
+          "Your cart has changed. Please review your cart and try again.",
+        );
+      }
+
+      finalOrder = createdOrder;
+    });
+
+    // Respond only after successful transaction commit
+    return res.status(alreadyFinalized ? 200 : 201).json(finalOrder);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server Error" });
+    if (error.status && typeof error.code === "string") {
+      return res.status(error.status).json({
+        code: error.code,
+        message: error.message,
+      });
+    }
+
+    console.error("Checkout finalization error:", error);
+
+    return res.status(500).json({
+      message: "Unable to finalize your order. Please try again.",
+    });
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
   }
 });
 

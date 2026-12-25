@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { HiMagnifyingGlass, HiMiniXMark } from "react-icons/hi2";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -10,6 +10,42 @@ import {
 const SearchBar = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [isOpen, setIsOpen] = useState(false);
+
+  const searchInputRef = useRef(null);
+  const searchContainerRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    // Automatically focus the search input
+    searchInputRef.current?.focus();
+
+    // Close when clicking outside the search field
+    const handleOutsideClick = (event) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    // Close when pressing Escape
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [isOpen]);
+
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
@@ -36,8 +72,9 @@ const SearchBar = () => {
           onSubmit={handleSearch}
           className="relative flex items-center justify-center w-full"
         >
-          <div className="relative w-1/2">
+          <div ref={searchContainerRef} className="relative w-1/2">
             <input
+              ref={searchInputRef}
               type="text"
               placeholder="Search"
               value={searchTerm}
