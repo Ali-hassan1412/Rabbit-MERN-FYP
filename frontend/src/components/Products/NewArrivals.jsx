@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import axios from "axios";
+import {
+  hasValidDiscount,
+  getEffectivePrice,
+  getDiscountPercentage,
+} from "../../utils/productPricing";
 
 const NewArrivals = () => {
   const scrollRef = useRef(null);
@@ -140,7 +145,23 @@ const NewArrivals = () => {
               />
               <div className="absolute bottom-0 left-0 right-0 bg-black/20 backdrop-blur-md text-white p-4 rounded-b-lg">
                 <h4 className="font-medium">{product.name}</h4>
-                <p className="mt-1">Rs. {product.price}</p>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
+                  <span className="font-medium text-white">
+                    Rs. {getEffectivePrice(product).toFixed(2)}
+                  </span>
+
+                  {hasValidDiscount(product) && (
+                    <>
+                      <span className="text-gray-200 line-through text-sm">
+                        Rs. {product.price.toFixed(2)}
+                      </span>
+
+                      <span className="text-green-300 text-xs font-medium">
+                        {getDiscountPercentage(product)}% OFF
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
             </Link>
           </div>

@@ -2,10 +2,19 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
+const { getEffectivePrice } = require("../utils/productPricing");
 const { isValidProductVariant } = require("../utils/productValidation");
 const { protect, optionalAuth } = require("../middleware/authMiddleware");
 
 const router = express.Router();
+
+const calculateCartTotal = (products) => {
+  return Number(
+    products
+      .reduce((total, item) => total + item.price * item.quantity, 0)
+      .toFixed(2),
+  );
+};
 
 // Validate guest ID format
 const isValidGuestId = (guestId) => {
@@ -60,6 +69,7 @@ const reconcileCart = async (cart, session) => {
   const adjustments = [];
   const validProducts = [];
   const allocatedStock = new Map();
+  let originalPriceChanged = false;
 
   for (const item of cart.products) {
     const product = await Product.findById(item.productId).session(session);
@@ -113,20 +123,40 @@ const reconcileCart = async (cart, session) => {
     }
 
     if (acceptedQuantity > 0) {
+      const effectivePrice = getEffectivePrice(product);
+
+      if (item.price !== effectivePrice) {
+        adjustments.push({
+          type: "PRICE_CHANGED",
+          productId: item.productId,
+          name: product.name,
+          size: item.size,
+          color: item.color,
+          requestedQuantity,
+          acceptedQuantity,
+          previousPrice: item.price,
+          newPrice: effectivePrice,
+          reason: `Price changed from Rs. ${item.price.toFixed(2)} to Rs. ${effectivePrice.toFixed(2)}.`,
+        });
+      }
+
+      if (item.originalPrice !== product.price) {
+        originalPriceChanged = true;
+      }
+
       validProducts.push({
         ...item.toObject(),
         quantity: acceptedQuantity,
+        price: effectivePrice,
+        originalPrice: product.price,
       });
     }
   }
 
-  if (adjustments.length > 0) {
+  if (adjustments.length > 0 || originalPriceChanged) {
     cart.products = validProducts;
 
-    cart.totalPrice = cart.products.reduce(
-      (total, item) => total + item.price * item.quantity,
-      0,
-    );
+    cart.totalPrice = calculateCartTotal(cart.products);
 
     await cart.save({ session });
   }
@@ -221,7 +251,8 @@ router.post("/", optionalAuth, async (req, res) => {
           productId,
           name: product.name,
           image: product.images[0].url,
-          price: product.price,
+          price: getEffectivePrice(product),
+          originalPrice: product.price,
           size,
           color,
           quantity,
@@ -229,10 +260,7 @@ router.post("/", optionalAuth, async (req, res) => {
       }
 
       //   Recalculate the total price
-      cart.totalPrice = cart.products.reduce(
-        (acc, item) => acc + item.price * item.quantity,
-        0,
-      );
+      cart.totalPrice = calculateCartTotal(cart.products);
       await cart.save();
       return res.status(200).json(cart);
     } else {
@@ -245,13 +273,14 @@ router.post("/", optionalAuth, async (req, res) => {
             productId,
             name: product.name,
             image: product.images[0].url,
-            price: product.price,
+            price: getEffectivePrice(product),
+            originalPrice: product.price,
             size,
             color,
             quantity,
           },
         ],
-        totalPrice: product.price * quantity,
+        totalPrice: Number((getEffectivePrice(product) * quantity).toFixed(2)),
       });
       return res.status(201).json(newCart);
     }
@@ -357,10 +386,7 @@ router.put("/", optionalAuth, async (req, res) => {
         cart.products.splice(productIndex, 1);
       }
 
-      cart.totalPrice = cart.products.reduce(
-        (acc, item) => acc + item.price * item.quantity,
-        0,
-      );
+      cart.totalPrice = calculateCartTotal(cart.products);
       await cart.save();
       return res.status(200).json(cart);
     } else {
@@ -398,10 +424,7 @@ router.delete("/", optionalAuth, async (req, res) => {
     if (productIndex > -1) {
       cart.products.splice(productIndex, 1);
 
-      cart.totalPrice = cart.products.reduce(
-        (acc, item) => acc + item.price * item.quantity,
-        0,
-      );
+      cart.totalPrice = calculateCartTotal(cart.products);
       await cart.save();
       return res.status(200).json(cart);
     } else {
@@ -529,10 +552,18 @@ router.post("/merge", protect, async (req, res) => {
       }).session(session);
 
       if (!guestCart || guestCart.products.length === 0) {
-        mergedCart = userCart || {
-          products: [],
-          totalPrice: 0,
-        };
+        if (userCart) {
+          const reconciled = await reconcileCart(userCart, session);
+
+          mergedCart = reconciled.cart;
+          adjustments = reconciled.adjustments;
+        } else {
+          mergedCart = {
+            products: [],
+            totalPrice: 0,
+          };
+        }
+
         return;
       }
 
@@ -606,6 +637,7 @@ router.post("/merge", protect, async (req, res) => {
             name: guestItem.name,
             image: guestItem.image,
             price: guestItem.price,
+            originalPrice: guestItem.originalPrice,
             size: guestItem.size,
             color: guestItem.color,
             quantity: acceptedQuantity,
@@ -613,11 +645,13 @@ router.post("/merge", protect, async (req, res) => {
         }
       }
 
+      // Reconcile merged cart with current stock and prices
+      const reconciled = await reconcileCart(targetCart, session);
+
+      adjustments.push(...reconciled.adjustments);
+
       // Recalculate total price
-      targetCart.totalPrice = targetCart.products.reduce(
-        (acc, item) => acc + item.price * item.quantity,
-        0,
-      );
+      targetCart.totalPrice = calculateCartTotal(targetCart.products);
 
       await targetCart.save({ session });
 

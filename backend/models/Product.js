@@ -14,9 +14,25 @@ const productSchema = new mongoose.Schema(
     price: {
       type: Number,
       required: true,
+      min: [0, "Price cannot be negative."],
+      validate: {
+        validator: Number.isFinite,
+        message: "Price must be a valid number.",
+      },
     },
     discountPrice: {
       type: Number,
+      default: null,
+      validate: {
+        validator: function (value) {
+          return (
+            value == null ||
+            (Number.isFinite(value) && value > 0 && value < this.price)
+          );
+        },
+        message:
+          "Discount price must be greater than zero and less than the original price.",
+      },
     },
     countInStock: {
       type: Number,
@@ -110,5 +126,19 @@ const productSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+productSchema.pre("validate", function () {
+  if (
+    this.discountPrice != null &&
+    (!Number.isFinite(this.discountPrice) ||
+      this.discountPrice <= 0 ||
+      this.discountPrice >= this.price)
+  ) {
+    this.invalidate(
+      "discountPrice",
+      "Discount price must be greater than zero and less than the original price.",
+    );
+  }
+});
 
 module.exports = mongoose.model("Product", productSchema);

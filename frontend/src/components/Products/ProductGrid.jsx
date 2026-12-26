@@ -1,4 +1,9 @@
 import { Link } from "react-router-dom";
+import {
+  hasValidDiscount,
+  getEffectivePrice,
+  getDiscountPercentage,
+} from "../../utils/productPricing";
 
 const ProductGrid = ({ products, loading, error }) => {
   if (loading) {
@@ -25,9 +30,23 @@ const ProductGrid = ({ products, loading, error }) => {
               />
             </div>
             <h3 className="text-sm mb-2">{product.name}</h3>
-            <p className="text-gray-500 font-medium text-sm tracking-tighter">
-              Rs. {product.price}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-medium text-gray-900">
+                Rs. {getEffectivePrice(product).toFixed(2)}
+              </span>
+
+              {hasValidDiscount(product) && (
+                <>
+                  <span className="text-gray-400 line-through">
+                    Rs. {product.price.toFixed(2)}
+                  </span>
+
+                  <span className="text-green-600 text-xs font-medium">
+                    {getDiscountPercentage(product)}% OFF
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </Link>
       ))}

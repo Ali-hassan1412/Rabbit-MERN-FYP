@@ -9,6 +9,11 @@ import {
 } from "../../redux/slices/productsSlice";
 import { addToCart, reconcileCart } from "../../redux/slices/cartSlice";
 import { colornames } from "color-name-list";
+import {
+  hasValidDiscount,
+  getEffectivePrice,
+  getDiscountPercentage,
+} from "../../utils/productPricing";
 
 const ProductDetails = ({ productId }) => {
   const { id } = useParams();
@@ -279,13 +284,23 @@ const ProductDetails = ({ productId }) => {
                 {selectedProduct.name}
               </h1>
 
-              <p className="text-lg text-gray-600 mb-1 line-through">
-                {selectedProduct.originalPrice &&
-                  `${selectedProduct.originalPrice}`}
-              </p>
-              <p className="text-xl text-gray-500 mb-2">
-                Rs. {selectedProduct.price}
-              </p>
+              <div className="flex flex-wrap items-center gap-3 mb-4">
+                <span className="text-2xl font-semibold text-gray-900">
+                  Rs. {getEffectivePrice(selectedProduct).toFixed(2)}
+                </span>
+
+                {hasValidDiscount(selectedProduct) && (
+                  <>
+                    <span className="text-lg text-gray-400 line-through">
+                      Rs. {selectedProduct.price.toFixed(2)}
+                    </span>
+
+                    <span className="text-sm text-green-600 font-medium">
+                      {getDiscountPercentage(selectedProduct)}% OFF
+                    </span>
+                  </>
+                )}
+              </div>
               <p className="text-gray-600 mb-4">
                 {selectedProduct.description}
               </p>

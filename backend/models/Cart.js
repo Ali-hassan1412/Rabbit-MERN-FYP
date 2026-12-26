@@ -14,6 +14,14 @@ const cartItemSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    originalPrice: {
+      type: Number,
+      min: 0,
+      validate: {
+        validator: Number.isFinite,
+        message: "Original price must be a valid number",
+      },
+    },
     size: String,
     color: String,
     quantity: {

@@ -1,8 +1,20 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const { protect, admin } = require("../middleware/authMiddleware");
 
 const router = express.Router();
+
+router.param("id", (req, res, next, id) => {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({
+      code: "INVALID_PRODUCT_ID",
+      message: "Invalid product ID.",
+    });
+  }
+
+  next();
+});
 
 // @route GET /api/admin/products
 // @desc Get all products (Admin only)

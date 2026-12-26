@@ -21,6 +21,35 @@ const saveCartToStorage = (cart) => {
   localStorage.setItem("cart", JSON.stringify(cart));
 };
 
+// Notify customers about cart adjustments
+const notifyCartAdjustments = (adjustments) => {
+  if (!Array.isArray(adjustments) || adjustments.length === 0) {
+    return;
+  }
+
+  const description = adjustments
+    .map((item) => {
+      const name = `${item.name} (${item.size}, ${item.color})`;
+
+      if (item.type === "PRICE_CHANGED") {
+        return `${name}: Price changed from Rs. ${item.previousPrice.toFixed(2)} to Rs. ${item.newPrice.toFixed(2)}.`;
+      }
+
+      const reason = item.reason ? ` ${item.reason}` : "";
+
+      return item.acceptedQuantity === 0
+        ? `${name} removed.${reason}`
+        : `${name}: quantity reduced from ${item.requestedQuantity} to ${item.acceptedQuantity}.${reason}`;
+    })
+    .join("\n");
+
+  toast.error("Your cart has been updated", {
+    description,
+    duration: 5000,
+    descriptionClassName: "!text-white whitespace-pre-line",
+  });
+};
+
 // Prevent cart operations during reconciliation
 const canModifyCart = (_, { getState }) => {
   return !getState().cart.activeReconcileRequestId;
@@ -82,23 +111,7 @@ export const reconcileCart = createAsyncThunk(
       const { cart, adjustments } = response.data;
 
       // Notify customers about automatic cart corrections
-      if (Array.isArray(adjustments) && adjustments.length > 0) {
-        const description = adjustments
-          .map((item) => {
-            const name = `${item.name} (${item.size}, ${item.color})`;
-
-            return item.acceptedQuantity === 0
-              ? `${name} removed. ${item.reason}`
-              : `${name}: quantity reduced from ${item.requestedQuantity} to ${item.acceptedQuantity}. ${item.reason}`;
-          })
-          .join("\n");
-
-        toast.error("Your cart has been updated", {
-          description,
-          duration: 5000,
-          descriptionClassName: "!text-white whitespace-pre-line",
-        });
-      }
+      notifyCartAdjustments(adjustments);
 
       return { cart, adjustments };
     } catch (error) {
@@ -242,27 +255,7 @@ export const mergeCart = createAsyncThunk(
         getState().auth.user?._id === userId &&
         localStorage.getItem("userToken") === token
       ) {
-        const adjustments = response.data.adjustments;
-
-        if (Array.isArray(adjustments) && adjustments.length > 0) {
-          const description = adjustments
-            .map(
-              (item) =>
-                `${item.name} (${item.size}, ${item.color}): ${item.requestedQuantity} → ${item.acceptedQuantity} guest units.`,
-            )
-            .join("\n");
-
-          toast.error(
-            adjustments.length === 1
-              ? "Cart quantity adjusted"
-              : "Cart quantities adjusted",
-            {
-              description,
-              duration: 5000,
-              descriptionClassName: "!text-white whitespace-pre-line",
-            },
-          );
-        }
+        notifyCartAdjustments(response.data.adjustments);
       }
 
       // Support both existing and updated backend response formats

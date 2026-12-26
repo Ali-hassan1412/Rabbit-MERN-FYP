@@ -4,6 +4,7 @@ const { isValidProductVariant } = require("../utils/productValidation");
 const Checkout = require("../models/Checkout");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
+const { getEffectivePrice } = require("../utils/productPricing");
 const Order = require("../models/Order");
 const { protect } = require("../middleware/authMiddleware");
 
@@ -49,6 +50,26 @@ const getCartSignature = (items) => {
 
 const hasMatchingCartItems = (cartItems, checkoutItems) => {
   return getCartSignature(cartItems) === getCartSignature(checkoutItems);
+};
+
+const getPriceSignature = (items) => {
+  return JSON.stringify(
+    items
+      .map((item) =>
+        JSON.stringify([
+          item.productId.toString().toLowerCase(),
+          item.size,
+          item.color,
+          item.quantity,
+          item.price,
+        ]),
+      )
+      .sort(),
+  );
+};
+
+const hasMatchingPrices = (firstItems, secondItems) => {
+  return getPriceSignature(firstItems) === getPriceSignature(secondItems);
 };
 
 // @route POST /api/checkout
@@ -140,7 +161,7 @@ router.post("/", protect, async (req, res) => {
       // Store combined product quantity
       productQuantities.set(productId, requestedQuantity);
 
-      const price = product.price;
+      const price = getEffectivePrice(product);
 
       validatedItems.push({
         productId: product._id,
@@ -174,6 +195,18 @@ router.post("/", protect, async (req, res) => {
       });
     }
 
+    // Verify that the customer has reviewed the current prices
+    if (
+      !hasMatchingPrices(cart.products, validatedItems) ||
+      !hasMatchingPrices(checkoutItems, validatedItems)
+    ) {
+      return res.status(409).json({
+        code: "PRICE_CHANGED",
+        message:
+          "Product prices have changed. Please review your updated cart and try again.",
+      });
+    }
+
     // Create a new checkout session
     const newCheckout = await Checkout.create({
       cartId: cart._id,
@@ -181,7 +214,7 @@ router.post("/", protect, async (req, res) => {
       checkoutItems: validatedItems,
       shippingAddress,
       paymentMethod,
-      totalPrice: Math.round(totalPrice * 100) / 100,
+      totalPrice: Number(totalPrice.toFixed(2)),
       paymentStatus: "pending",
       isPaid: false,
     });
@@ -361,6 +394,16 @@ router.post("/:id/finalize", protect, async (req, res) => {
           );
         }
 
+        const effectivePrice = getEffectivePrice(product);
+
+        if (item.price !== effectivePrice) {
+          throw createCheckoutError(
+            409,
+            "PRICE_CHANGED",
+            `The price of ${product.name} has changed. Please review your updated cart.`,
+          );
+        }
+
         productQuantities.set(productId, {
           quantity: requestedQuantity,
           name: product.name,
@@ -384,6 +427,30 @@ router.post("/:id/finalize", protect, async (req, res) => {
           409,
           "CART_CHANGED",
           "Your cart has changed. Please review your cart and try again.",
+        );
+      }
+
+      // Verify that cart prices still match checkout prices
+      if (!hasMatchingPrices(cart.products, checkout.checkoutItems)) {
+        throw createCheckoutError(
+          409,
+          "PRICE_CHANGED",
+          "Your cart prices have changed. Please review your cart and try again.",
+        );
+      }
+
+      // Verify checkout total before creating the order
+      const verifiedTotal = Number(
+        checkout.checkoutItems
+          .reduce((total, item) => total + item.price * item.quantity, 0)
+          .toFixed(2),
+      );
+
+      if (checkout.totalPrice !== verifiedTotal) {
+        throw createCheckoutError(
+          409,
+          "PRICE_CHANGED",
+          "Your checkout total has changed. Please review your cart and try again.",
         );
       }
 

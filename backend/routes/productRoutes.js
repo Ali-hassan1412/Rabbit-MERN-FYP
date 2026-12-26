@@ -1,9 +1,66 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const { getEffectivePrice } = require("../utils/productPricing");
 const { protect, admin } = require("../middleware/authMiddleware");
 
 const router = express.Router();
+
+const isValidPriceInput = (value) => {
+  return (
+    (typeof value === "number" ||
+      (typeof value === "string" && value.trim() !== "")) &&
+    Number.isFinite(Number(value))
+  );
+};
+
+const validatePricingInput = (req, res, next) => {
+  const { price, discountPrice } = req.body;
+
+  if (price !== undefined && !isValidPriceInput(price)) {
+    return res.status(400).json({
+      code: "PRODUCT_VALIDATION_ERROR",
+      message: "Price must be a valid number.",
+    });
+  }
+
+  if (
+    discountPrice !== undefined &&
+    discountPrice !== null &&
+    !isValidPriceInput(discountPrice)
+  ) {
+    return res.status(400).json({
+      code: "PRODUCT_VALIDATION_ERROR",
+      message: "Discount price must be a valid number.",
+    });
+  }
+
+  next();
+};
+
+const handleProductError = (error, res) => {
+  if (error.name === "ValidationError") {
+    return res.status(400).json({
+      code: "PRODUCT_VALIDATION_ERROR",
+      message: Object.values(error.errors)
+        .map((item) => item.message)
+        .join(" "),
+    });
+  }
+
+  if (error.code === 11000) {
+    return res.status(409).json({
+      code: "DUPLICATE_SKU",
+      message: "A product with this SKU already exists.",
+    });
+  }
+
+  console.error("Product operation error:", error);
+
+  return res.status(500).json({
+    message: "Unable to complete product operation.",
+  });
+};
 
 // Validate product IDs before executing product routes
 router.param("id", (req, res, next, id) => {
@@ -20,7 +77,7 @@ router.param("id", (req, res, next, id) => {
 // Create Product - @route POST /api/products
 // @desc Create a new Product
 // @access Private/Admin
-router.post("/", protect, admin, async (req, res) => {
+router.post("/", protect, admin, validatePricingInput, async (req, res) => {
   try {
     const {
       name,
@@ -70,15 +127,14 @@ router.post("/", protect, admin, async (req, res) => {
     const createdProduct = await product.save();
     res.status(201).json(createdProduct);
   } catch (error) {
-    console.error(error);
-    res.status(500).send("Server Error");
+    return handleProductError(error, res);
   }
 });
 
 // Update the product - @route PUT /api/products/:id
 // @desc Update an existing product ID
 // @access Private/Admin
-router.put("/:id", protect, admin, async (req, res) => {
+router.put("/:id", protect, admin, validatePricingInput, async (req, res) => {
   try {
     const {
       name,
@@ -137,8 +193,7 @@ router.put("/:id", protect, admin, async (req, res) => {
       res.status(404).json({ message: "Product not found" });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).send("Server Error");
+    return handleProductError(error, res);
   }
 });
 
@@ -213,10 +268,20 @@ router.get("/", async (req, res) => {
       query.gender = gender;
     }
 
-    if (minPrice || maxPrice) {
-      query.price = {};
-      if (minPrice) query.price.$gte = Number(minPrice);
-      if (maxPrice) query.price.$lte = Number(maxPrice);
+    const minimumPrice = minPrice !== undefined ? Number(minPrice) : 0;
+
+    const maximumPrice = maxPrice !== undefined ? Number(maxPrice) : Infinity;
+
+    if (
+      !Number.isFinite(minimumPrice) ||
+      minimumPrice < 0 ||
+      (maxPrice !== undefined && !Number.isFinite(maximumPrice)) ||
+      maximumPrice < minimumPrice
+    ) {
+      return res.status(400).json({
+        code: "INVALID_PRICE_FILTER",
+        message: "Invalid price range.",
+      });
     }
 
     if (search) {
@@ -226,31 +291,41 @@ router.get("/", async (req, res) => {
       ];
     }
 
-    // Sort Logic
-    let sort = {};
-    if (sortBy) {
-      switch (sortBy) {
-        case "priceAsc":
-          sort = { price: 1 };
-          break;
+    // Fetch published products matching non-price filters
+    let products = await Product.find(query).lean();
 
-        case "priceDesc":
-          sort = { price: -1 };
-          break;
+    // Apply effective selling price filters
+    products = products.filter((product) => {
+      const effectivePrice = getEffectivePrice(product);
 
-        case "popularity":
-          sort = { rating: -1 };
-          break;
+      return effectivePrice >= minimumPrice && effectivePrice <= maximumPrice;
+    });
 
-        default:
-          break;
-      }
+    // Sort by effective selling price or popularity
+    switch (sortBy) {
+      case "priceAsc":
+        products.sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b));
+        break;
+
+      case "priceDesc":
+        products.sort((a, b) => getEffectivePrice(b) - getEffectivePrice(a));
+        break;
+
+      case "popularity":
+        products.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        break;
+
+      default:
+        break;
     }
 
-    // Fetch products and apply sorting and limit
-    let products = await Product.find(query)
-      .sort(sort)
-      .limit(Number(limit) || 0);
+    // Apply limit after filtering and sorting
+    const productLimit = Number(limit);
+
+    if (Number.isSafeInteger(productLimit) && productLimit > 0) {
+      products = products.slice(0, productLimit);
+    }
+
     res.json(products);
   } catch (error) {
     console.error(error);

@@ -30,6 +30,33 @@ const CheckoutForm = () => {
 
   const submissionLock = useRef(false);
 
+  const getOriginalPrice = (product) => {
+    return Number.isFinite(product.originalPrice) &&
+      product.originalPrice > product.price
+      ? product.originalPrice
+      : product.price;
+  };
+
+  const totalSavings = Number(
+    (cart?.products || [])
+      .reduce(
+        (total, product) =>
+          total +
+          (getOriginalPrice(product) - product.price) * product.quantity,
+        0,
+      )
+      .toFixed(2),
+  );
+
+  const totalItems = (cart?.products || []).reduce(
+    (total, product) => total + product.quantity,
+    0,
+  );
+
+  const payableTotal = cart?.totalPrice ?? 0;
+
+  const originalSubtotal = Number((payableTotal + totalSavings).toFixed(2));
+
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isCheckoutBusy =
@@ -133,6 +160,12 @@ const CheckoutForm = () => {
       }
 
       localStorage.removeItem(pendingCheckoutKey);
+
+      toast.success("Order placed successfully!", {
+        duration: 3000,
+        id: `order-success-${order._id}`,
+      });
+
       navigate("/order-confirmation", {
         replace: true,
         state: { orderId: order._id },
@@ -153,6 +186,7 @@ const CheckoutForm = () => {
       const invalidCheckoutErrors = [
         ...availabilityErrors,
         "CART_CHANGED",
+        "PRICE_CHANGED",
         "INVALID_CHECKOUT_ID",
         "CHECKOUT_NOT_FOUND",
         "INVALID_QUANTITY",
@@ -168,7 +202,8 @@ const CheckoutForm = () => {
 
       if (
         availabilityErrors.includes(error?.code) ||
-        error?.code === "CART_CHANGED"
+        error?.code === "CART_CHANGED" ||
+        error?.code === "PRICE_CHANGED"
       ) {
         try {
           const result = await dispatch(reconcileCart({ guestId })).unwrap();
@@ -202,7 +237,7 @@ const CheckoutForm = () => {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-7xl mx-auto py-10 px-6 tracking-tighter">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-7xl mx-auto py-10 px-6 tracking-normal">
       {/* Left Section  */}
       <div className="bg-white rounded-lg p-6 ">
         <h2 className="text-2xl uppercase mb-6">Checkout</h2>
@@ -414,59 +449,99 @@ const CheckoutForm = () => {
       {/* Right Section */}
       <div className="bg-gray-50 p-6 rounded-lg border border-gray-200">
         <h3 className="text-lg mb-4">Order Summary</h3>
+
         <div className="border-t border-gray-300 py-4 mb-4">
-          {(cart?.products || []).map((product, index) => (
+          {(cart?.products || []).map((product) => (
             <div
-              key={index}
-              className="flex items-start justify-between py-3 border-b border-gray-300"
+              key={`${product.productId}-${product.size}-${product.color}`}
+              className="flex items-center justify-between gap-3 py-4 border-b border-gray-200"
             >
-              <div className="flex items-start">
-                <Link to={`/product/${product.productId}`}>
+              <div className="flex flex-1 items-center gap-4 min-w-0">
+                <Link
+                  to={`/product/${product.productId}`}
+                  className="relative shrink-0"
+                >
                   <img
                     src={product.image}
                     alt={product.name}
-                    className="w-20 h-24 object-cover mr-4 cursor-pointer"
+                    className="w-16 h-20 sm:w-20 sm:h-24 object-cover rounded-md border border-gray-200"
                   />
+
+                  <span className="absolute -top-2 -right-2 min-w-6 h-6 px-1 flex items-center justify-center bg-gray-600 text-white text-sm font-medium rounded-full">
+                    {product.quantity}
+                  </span>
                 </Link>
 
-                <div>
+                <div className="min-w-0">
                   <Link
                     to={`/product/${product.productId}`}
                     className="hover:underline"
                   >
-                    <h3 className="text-md font-medium">{product.name}</h3>
+                    <h3 className="text-base sm:text-lg font-semibold tracking-normal leading-snug wrap-break-words">
+                      {product.name}
+                    </h3>
                   </Link>
-                  <p className="text-gray-500">Size: {product.size}</p>
-                  <p className="text-gray-500">Color: {product.color}</p>
-                  <p className="text-gray-500">Quantity: {product.quantity}</p>
+
+                  <p className="text-sm text-gray-600 mt-1">
+                    {product.size} / {product.color}
+                  </p>
+
+                  <p className="text-sm text-gray-600 mt-1">
+                    Rs. {product.price.toFixed(2)} / unit
+                  </p>
                 </div>
               </div>
 
-              <div className="text-right">
-                <p className="text-sm text-gray-500">Subtotal</p>
-                <p className="text-gray-500">
-                  Rs. {product.price?.toLocaleString()} &times;{" "}
-                  {product.quantity}
-                </p>
-                <p className="text-lg">
-                  Rs. {(product.price * product.quantity).toLocaleString()}
+              <div className="text-right shrink-0">
+                {getOriginalPrice(product) > product.price && (
+                  <p className="text-sm text-gray-500 line-through">
+                    Rs.{" "}
+                    {(getOriginalPrice(product) * product.quantity).toFixed(2)}
+                  </p>
+                )}
+
+                <p className="text-base font-semibold">
+                  Rs. {(product.price * product.quantity).toFixed(2)}
                 </p>
               </div>
             </div>
           ))}
         </div>
+
         <div className="flex justify-between items-center text-lg mb-4">
-          <p>Subtotal</p>
-          <p>Rs. {cart?.totalPrice?.toLocaleString()}</p>
+          <p>
+            Subtotal{" "}
+            <span className="text-sm text-gray-500">
+              ({totalItems} {totalItems === 1 ? "item" : "items"})
+            </span>
+          </p>
+          <p>Rs. {originalSubtotal.toFixed(2)}</p>
         </div>
+
+        {totalSavings > 0 && (
+          <div className="flex justify-between items-center text-lg text-green-600 mb-4">
+            <p>Discount</p>
+            <p>- Rs. {totalSavings.toFixed(2)}</p>
+          </div>
+        )}
+
         <div className="flex justify-between items-center text-lg">
           <p>Shipping</p>
           <p>Free</p>
         </div>
-        <div className="flex justify-between items-center text-lg mt-4 border-t border-gray-300 pt-4">
+
+        <div className="flex justify-between items-center text-lg font-semibold mt-4 border-t border-gray-300 pt-4">
           <p>Total</p>
-          <p>Rs. {cart?.totalPrice?.toLocaleString()}</p>
+          <p>Rs. {payableTotal.toFixed(2)}</p>
         </div>
+
+        {totalSavings > 0 && (
+          <div className="mt-4 bg-green-50 border border-green-200 rounded-lg p-3 text-center">
+            <p className="text-sm font-medium text-green-700">
+              Total savings: Rs. {totalSavings.toFixed(2)}
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );
