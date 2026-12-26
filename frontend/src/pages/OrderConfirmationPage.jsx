@@ -17,7 +17,7 @@ const OrderConfirmationPage = () => {
   // Redirect if no valid confirmed order exists
   useEffect(() => {
     if (!isValidOrder) {
-      navigate("/my-orders", { replace: true });
+      navigate("/profile", { replace: true });
     }
   }, [isValidOrder, navigate]);
 

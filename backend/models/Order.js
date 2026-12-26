@@ -91,6 +91,17 @@ const orderSchema = new mongoose.Schema(
     paymentDetails: {
       type: mongoose.Schema.Types.Mixed,
     },
+    stockDeducted: {
+      type: Boolean,
+      default: false,
+    },
+    stockRestored: {
+      type: Boolean,
+      default: false,
+    },
+    stockRestoredAt: {
+      type: Date,
+    },
     status: {
       type: String,
       enum: ["Processing", "Shipped", "Delivered", "Cancelled"],

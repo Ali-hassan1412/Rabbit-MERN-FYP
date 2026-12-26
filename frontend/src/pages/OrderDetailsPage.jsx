@@ -1,7 +1,8 @@
 import { Link, useParams } from "react-router-dom";
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchOrderDetails } from "../redux/slices/orderSlice";
+import { getOrderStatus } from "../utils/orderStatus";
 
 const OrderDetailsPage = () => {
   const { id } = useParams();
@@ -18,7 +19,7 @@ const OrderDetailsPage = () => {
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6">
       <h2 className="text-2xl md:text-3xl font-bold mb-6">Order Details</h2>
-      {!orderDetails ? (
+      {!orderDetails || orderDetails._id !== id ? (
         <p>No order details found.</p>
       ) : (
         <div className="p-4 sm:p-6 rounded-lg border border-gray-300">
@@ -41,16 +42,12 @@ const OrderDetailsPage = () => {
                     : "bg-red-100 text-red-700"
                 } px-3 py-1 rounded-full text-sm font-medium mb-2`}
               >
-                {orderDetails.isPaid ? "Approved" : "Pending"}
+                {orderDetails.isPaid ? "Paid" : "Unpaid"}
               </span>
               <span
-                className={`${
-                  orderDetails.isDelivered
-                    ? "bg-green-100 text-green-700"
-                    : "bg-yellow-100 text-yellow-700"
-                } px-3 py-1 rounded-full text-sm font-medium mb-2`}
+                className={`${getOrderStatus(orderDetails).color} px-3 py-1 rounded-full text-sm font-medium mb-2`}
               >
-                {orderDetails.isDelivered ? "Delivered" : "Pending Delivery"}
+                {getOrderStatus(orderDetails).label}
               </span>
             </div>
           </div>
@@ -59,16 +56,38 @@ const OrderDetailsPage = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-8 mb-8">
             <div>
               <h4 className="text-lg font-semibold mb-2">Payment Info</h4>
-              <p>Payment Method: {orderDetails.paymentMethod}</p>
+              <p>
+                Payment Method:{" "}
+                {orderDetails.paymentMethod === "COD"
+                  ? "Cash on Delivery (COD)"
+                  : orderDetails.paymentMethod}
+              </p>
               <p>Status: {orderDetails.isPaid ? "Paid" : "Unpaid"}</p>
             </div>
             <div>
               <h4 className="text-lg font-semibold mb-2">Shipping Info</h4>
-              <p>Shipping Method: {orderDetails.shippingMethod}</p>
+              <p>Shipping Method: Standard Delivery</p>
+              <p>Shipping Cost: Free</p>
+              <p>Address: {orderDetails.shippingAddress?.address}</p>
               <p>
-                Address:{" "}
-                {`${orderDetails.shippingAddress.city}, ${orderDetails.shippingAddress.country}`}
+                {[
+                  orderDetails.shippingAddress?.city,
+                  orderDetails.shippingAddress?.postalCode,
+                  orderDetails.shippingAddress?.country,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
               </p>
+            </div>
+
+            <div>
+              <h4 className="text-lg font-semibold mb-2">Customer Info</h4>
+              <p>
+                Name: {orderDetails.shippingAddress?.firstName}{" "}
+                {orderDetails.shippingAddress?.lastName}
+              </p>
+              <p>Phone: {orderDetails.shippingAddress?.phone}</p>
+              <p>Email: {orderDetails.user?.email || "N/A"}</p>
             </div>
           </div>
 
@@ -86,19 +105,32 @@ const OrderDetailsPage = () => {
               </thead>
               <tbody>
                 {orderDetails.orderItems.map((item) => (
-                  <tr key={item.productId} className="border-b border-gray-200">
+                  <tr
+                    key={`${item.productId}-${item.size}-${item.color}`}
+                    className="border-b border-gray-200"
+                  >
                     <td className="py-2 px-4 flex items-center">
                       <img
                         src={item.image}
                         alt={item.name}
                         className="w-12 h-12 object-cover rounded-lg mr-4 hidden sm:block"
                       />
-                      <Link
-                        to={`/product/${item.productId}`}
-                        className="text-blue-500 hover:underline"
-                      >
-                        {item.name}
-                      </Link>
+                      <div>
+                        <Link
+                          to={`/product/${item.productId}`}
+                          className="text-blue-500 hover:underline"
+                        >
+                          {item.name}
+                        </Link>
+
+                        <p className="text-sm text-gray-500">
+                          Size: {item.size || "N/A"}
+                        </p>
+
+                        <p className="text-sm text-gray-500">
+                          Color: {item.color || "N/A"}
+                        </p>
+                      </div>
                     </td>
                     <td className="py-2 px-4">Rs. {item.price}</td>
                     <td className="py-2 px-4">{item.quantity}</td>
@@ -111,9 +143,29 @@ const OrderDetailsPage = () => {
             </table>
           </div>
 
-          {/* Back to Orders Link */}
-          <Link to="/my-orders" className="text-blue-500 hover:underline">
-            ← Back to My Orders
+          {/* Order Total Summary */}
+          <div className="flex justify-end mt-6 mb-8">
+            <div className="w-full sm:w-72 space-y-3">
+              <div className="flex justify-between text-gray-600">
+                <span>Subtotal</span>
+                <span>Rs. {orderDetails.totalPrice.toLocaleString()}</span>
+              </div>
+
+              <div className="flex justify-between text-gray-600">
+                <span>Shipping</span>
+                <span>Free</span>
+              </div>
+
+              <div className="flex justify-between border-t border-gray-300 pt-3 text-lg font-bold">
+                <span>Grand Total</span>
+                <span>Rs. {orderDetails.totalPrice.toLocaleString()}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Order Navigation */}
+          <Link to="/profile" className="text-blue-500 hover:underline">
+            ← Back to Profile
           </Link>
         </div>
       )}

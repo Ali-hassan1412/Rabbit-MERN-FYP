@@ -1,6 +1,18 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
 
+const calculateTotalSales = (orders) => {
+  const total = orders.reduce((acc, order) => {
+    if (order.isPaid && order.status !== "Cancelled") {
+      return acc + order.totalPrice;
+    }
+
+    return acc;
+  }, 0);
+
+  return Number(total.toFixed(2));
+};
+
 // Fetch all orders (admin only)
 export const fetchAllOrders = createAsyncThunk(
   "adminOrders/fetchAllOrders",
@@ -16,7 +28,12 @@ export const fetchAllOrders = createAsyncThunk(
       );
       return response.data;
     } catch (error) {
-      return rejectWithValue(error.response.data);
+      return rejectWithValue({
+        message:
+          error.response?.data?.message ||
+          error.message ||
+          "Something went wrong. Please try again.",
+      });
     }
   },
 );
@@ -37,7 +54,12 @@ export const updateOrderStatus = createAsyncThunk(
       );
       return response.data;
     } catch (error) {
-      return rejectWithValue(error.response.data);
+      return rejectWithValue({
+        message:
+          error.response?.data?.message ||
+          error.message ||
+          "Something went wrong. Please try again.",
+      });
     }
   },
 );
@@ -57,7 +79,12 @@ export const deleteOrder = createAsyncThunk(
       );
       return id;
     } catch (error) {
-      return rejectWithValue(error.response.data);
+      return rejectWithValue({
+        message:
+          error.response?.data?.message ||
+          error.message ||
+          "Something went wrong. Please try again.",
+      });
     }
   },
 );
@@ -84,15 +111,14 @@ const adminOrderSlice = createSlice({
         state.orders = action.payload;
         state.totalOrders = action.payload.length;
 
-        // calculate total sales
-        const totalSales = action.payload.reduce((acc, order) => {
-          return acc + order.totalPrice;
-        }, 0);
-        state.totalSales = totalSales;
+        state.totalSales = calculateTotalSales(state.orders);
       })
       .addCase(fetchAllOrders.rejected, (state, action) => {
         state.loading = false;
-        state.error = action.payload.message;
+        state.error =
+          action.payload?.message ||
+          action.error?.message ||
+          "Unable to fetch orders.";
       })
 
       // Update Order Status
@@ -104,6 +130,8 @@ const adminOrderSlice = createSlice({
         if (orderIndex !== -1) {
           state.orders[orderIndex] = updatedOrder;
         }
+
+        state.totalSales = calculateTotalSales(state.orders);
       })
 
       //   Delete Order
@@ -111,6 +139,9 @@ const adminOrderSlice = createSlice({
         state.orders = state.orders.filter(
           (order) => order._id !== action.payload,
         );
+
+        state.totalOrders = state.orders.length;
+        state.totalSales = calculateTotalSales(state.orders);
       });
   },
 });

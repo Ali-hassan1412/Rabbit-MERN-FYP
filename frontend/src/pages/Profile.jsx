@@ -31,27 +31,29 @@ const Profile = () => {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <div className="grow container mx-auto p-4 md:p-6">
-        <div className="flex flex-col md:flex-row md:space-x-6 space-y-6 md:space-y-0">
-          {/* Left Section */}
-          <div className="w-full md:w-1/3 lg:w-1/4 shadow-md rounded-lg p-6 border border-gray-300 self-start">
-            <h1 className="text-2xl md:text-3xl font-bold mb-4">
+    <div className="min-h-screen">
+      <div className="max-w-7xl mx-auto p-4 sm:p-6">
+        {/* Customer Information */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-gray-300 rounded-lg shadow-sm p-4 sm:p-6 mb-6">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold wrap-break-words">
               {user?.name}
             </h1>
-            <p className="text-lg text-gray-600 mb-4">{user?.email}</p>
-            <button
-              onClick={handleLogout}
-              className="w-full bg-red-500 text-white py-2 px-4 rounded hover:bg-red-600 cursor-pointer"
-            >
-              Logout
-            </button>
+
+            <p className="text-gray-600 mt-1 break-all">{user?.email}</p>
           </div>
 
-          {/* Right Section: Order's Table */}
-          <div className="w-full md:w-2/3 lg:w-3/4">
-            <MyOrdersPage />
-          </div>
+          <button
+            onClick={handleLogout}
+            className="w-full sm:w-auto bg-red-500 text-white py-2 px-5 rounded hover:bg-red-600 cursor-pointer"
+          >
+            Logout
+          </button>
+        </div>
+
+        {/* Full Width Orders Section */}
+        <div className="w-full min-w-0">
+          <MyOrdersPage />
         </div>
       </div>
     </div>

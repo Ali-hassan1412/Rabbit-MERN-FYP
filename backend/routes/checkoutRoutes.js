@@ -404,7 +404,7 @@ router.post("/:id/finalize", protect, async (req, res) => {
           },
           {
             session,
-            new: true,
+            returnDocument: "after",
           },
         );
 
@@ -432,6 +432,8 @@ router.post("/:id/finalize", protect, async (req, res) => {
             isDelivered: false,
             paymentStatus: checkout.isPaid ? "paid" : "pending",
             paymentDetails: checkout.paymentDetails,
+            stockDeducted: true,
+            stockRestored: false,
           },
         ],
         { session },
