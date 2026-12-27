@@ -2,34 +2,57 @@ const express = require("express");
 const Subscriber = require("../models/Subscriber");
 
 const router = express.Router();
+
 // @route POST /api/subscribe
 // @desc Handle newsletter subscription
 // @access Public
 router.post("/subscribe", async (req, res) => {
-  const { email } = req.body;
+  const { email } = req.body || {};
 
-  if (!email) {
-    return res.status(400).json({ message: "Email is required" });
+  if (
+    typeof email !== "string" ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  ) {
+    return res.status(400).json({
+      message: "Please enter a valid email address.",
+      code: "INVALID_EMAIL",
+    });
   }
 
-  try {
-    // Check if the email is already subscribed
-    let subscriber = await Subscriber.findOne({ email });
+  const normalizedEmail = email.trim().toLowerCase();
 
-    if (subscriber) {
-      return res.status(400).json({ message: "Email is already subscribed " });
+  try {
+    const existingSubscriber = await Subscriber.findOne({
+      email: normalizedEmail,
+    });
+
+    if (existingSubscriber) {
+      return res.status(409).json({
+        message: "You are already subscribed to our newsletter.",
+        code: "ALREADY_SUBSCRIBED",
+      });
     }
 
-    // Create a new subscriber
-    subscriber = new Subscriber({ email });
-    await subscriber.save();
+    await Subscriber.create({
+      email: normalizedEmail,
+    });
 
-    res
-      .status(201)
-      .json({ message: "Successfully subscribed to the newsletter." });
+    res.status(201).json({
+      message: "Successfully subscribed to our newsletter.",
+    });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server Error" });
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "You are already subscribed to our newsletter.",
+        code: "ALREADY_SUBSCRIBED",
+      });
+    }
+
+    console.error("Newsletter subscription error:", error.message);
+
+    res.status(500).json({
+      message: "Unable to subscribe. Please try again later.",
+    });
   }
 });
 

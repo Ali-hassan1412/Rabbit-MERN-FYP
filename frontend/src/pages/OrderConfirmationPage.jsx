@@ -1,6 +1,10 @@
 import { useEffect } from "react";
 import { useSelector } from "react-redux";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import {
+  PRODUCT_PLACEHOLDER,
+  handleProductImageError,
+} from "../utils/productImage";
 
 const OrderConfirmationPage = () => {
   const navigate = useNavigate();
@@ -111,9 +115,10 @@ const OrderConfirmationPage = () => {
                   className="relative shrink-0"
                 >
                   <img
-                    src={item.image}
+                    src={item.image || PRODUCT_PLACEHOLDER}
                     alt={item.name}
                     className="w-16 h-20 sm:w-20 sm:h-24 object-cover rounded-md border border-gray-200"
+                    onError={handleProductImageError}
                   />
 
                   <span className="absolute -top-2 -right-2 min-w-6 h-6 px-1 flex items-center justify-center bg-gray-600 text-white text-sm font-medium rounded-full">

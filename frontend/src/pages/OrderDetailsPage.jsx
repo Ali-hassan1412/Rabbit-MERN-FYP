@@ -3,10 +3,16 @@ import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchOrderDetails } from "../redux/slices/orderSlice";
 import { getOrderStatus } from "../utils/orderStatus";
+import {
+  PRODUCT_PLACEHOLDER,
+  handleProductImageError,
+} from "../utils/productImage";
 
 const OrderDetailsPage = () => {
   const { id } = useParams();
   const dispatch = useDispatch();
+  const { user } = useSelector((state) => state.auth);
+  const isAdmin = user?.role === "admin";
   const { orderDetails, loading, error } = useSelector((state) => state.orders);
 
   useEffect(() => {
@@ -18,15 +24,24 @@ const OrderDetailsPage = () => {
 
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6">
-      <h2 className="text-2xl md:text-3xl font-bold mb-6">Order Details</h2>
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <h2 className="text-2xl md:text-3xl font-bold">Order Details</h2>
+
+        <Link
+          to={isAdmin ? "/admin/orders" : "/profile"}
+          className="inline-flex items-center justify-center border border-black text-black px-3 py-2 rounded text-xs sm:text-sm font-medium hover:ring hover:ring-black transition-all duration-300"
+        >
+          &larr; {isAdmin ? "Back to Order Management" : "Back to Profile"}
+        </Link>
+      </div>
       {!orderDetails || orderDetails._id !== id ? (
         <p>No order details found.</p>
       ) : (
         <div className="p-4 sm:p-6 rounded-lg border border-gray-300">
           {/* Order Info */}
-          <div className="flex flex-col sm:flex-row justify-between mb-8">
+          <div className="flex flex-col sm:flex-row justify-between gap-4 mb-6 sm:mb-8">
             <div>
-              <h3 className="text-lg md:text-xl font-semibold">
+              <h3 className="text-base sm:text-lg md:text-xl font-semibold wrap-break-words">
                 Order ID: #{orderDetails._id}
               </h3>
               <p className="text-gray-600">
@@ -34,7 +49,7 @@ const OrderDetailsPage = () => {
               </p>
             </div>
 
-            <div className="flex flex-col items-start sm:items-end mt-4 sm:mt-0">
+            <div className="flex flex-wrap sm:flex-col items-start sm:items-end gap-2 shrink-0">
               <span
                 className={`${
                   orderDetails.isPaid
@@ -53,7 +68,7 @@ const OrderDetailsPage = () => {
           </div>
 
           {/* Customer, Payment, Shipping Info */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-8 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8 mb-8 text-sm sm:text-base wrap-break-words">
             <div>
               <h4 className="text-lg font-semibold mb-2">Payment Info</h4>
               <p>
@@ -92,9 +107,10 @@ const OrderDetailsPage = () => {
           </div>
 
           {/* Product List */}
-          <div className="overflow-x-auto">
-            <h4 className="text-lg font-semibold mb-4">Products</h4>
-            <table className="min-w-full text-gray-600 mb-4">
+          <h4 className="text-lg font-semibold mb-4">Products</h4>
+
+          <div className="hidden lg:block overflow-x-auto">
+            <table className="min-w-full text-sm sm:text-base text-gray-600 mb-4">
               <thead className="bg-gray-100 text-left">
                 <tr>
                   <th className="py-2 px-4">Name</th>
@@ -109,27 +125,30 @@ const OrderDetailsPage = () => {
                     key={`${item.productId}-${item.size}-${item.color}`}
                     className="border-b border-gray-200"
                   >
-                    <td className="py-2 px-4 flex items-center">
-                      <img
-                        src={item.image}
-                        alt={item.name}
-                        className="w-12 h-12 object-cover rounded-lg mr-4 hidden sm:block"
-                      />
-                      <div>
-                        <Link
-                          to={`/product/${item.productId}`}
-                          className="text-blue-500 hover:underline"
-                        >
-                          {item.name}
-                        </Link>
+                    <td className="py-3 px-2 sm:px-4">
+                      <div className="flex items-center min-w-40 sm:min-w-48">
+                        <img
+                          src={item.image || PRODUCT_PLACEHOLDER}
+                          alt={item.name}
+                          className="w-10 h-12 sm:w-12 sm:h-12 shrink-0 object-cover rounded-md mr-2 sm:mr-4"
+                          onError={handleProductImageError}
+                        />
+                        <div>
+                          <Link
+                            to={`/product/${item.productId}`}
+                            className="text-blue-500 hover:underline"
+                          >
+                            {item.name}
+                          </Link>
 
-                        <p className="text-sm text-gray-500">
-                          Size: {item.size || "N/A"}
-                        </p>
+                          <p className="text-sm text-gray-500">
+                            Size: {item.size || "N/A"}
+                          </p>
 
-                        <p className="text-sm text-gray-500">
-                          Color: {item.color || "N/A"}
-                        </p>
+                          <p className="text-sm text-gray-500">
+                            Color: {item.color || "N/A"}
+                          </p>
+                        </div>
                       </div>
                     </td>
                     <td className="py-2 px-4">Rs. {item.price}</td>
@@ -144,6 +163,60 @@ const OrderDetailsPage = () => {
           </div>
 
           {/* Order Total Summary */}
+          {/* Mobile Product List */}
+          <div className="lg:hidden">
+            {orderDetails.orderItems.map((item) => (
+              <div
+                key={`${item.productId}-${item.size}-${item.color}`}
+                className="flex items-start justify-between gap-2 sm:gap-4 py-4 border-b border-gray-200"
+              >
+                <div className="flex flex-1 min-w-0 items-start gap-2 sm:gap-4">
+                  <Link
+                    to={`/product/${item.productId}`}
+                    className="relative shrink-0"
+                  >
+                    <img
+                      src={item.image || PRODUCT_PLACEHOLDER}
+                      alt={item.name}
+                      className="w-14 h-20 sm:w-20 sm:h-24 object-cover rounded-md border border-gray-200"
+                      onError={handleProductImageError}
+                    />
+
+                    <span className="absolute -top-2 -right-2 min-w-6 h-6 px-1 flex items-center justify-center bg-gray-600 text-white text-xs font-medium rounded-full">
+                      {item.quantity}
+                    </span>
+                  </Link>
+
+                  <div className="min-w-0">
+                    <Link
+                      to={`/product/${item.productId}`}
+                      className="text-sm sm:text-base font-semibold hover:underline wrap-break-words"
+                    >
+                      {item.name}
+                    </Link>
+
+                    <p className="text-xs sm:text-sm text-gray-500 mt-1 wrap-break-words">
+                      Size: {item.size || "N/A"}
+                    </p>
+
+                    <p className="text-xs sm:text-sm text-gray-500 mt-1 wrap-break-words">
+                      Color: {item.color || "N/A"}
+                    </p>
+
+                    <p className="text-xs sm:text-sm text-gray-600 mt-1">
+                      Rs. {item.price.toFixed(2)} × {item.quantity}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="shrink-0 text-right">
+                  <p className="text-sm sm:text-base font-semibold whitespace-nowrap">
+                    Rs. {(item.price * item.quantity).toFixed(2)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
           <div className="flex justify-end mt-6 mb-8">
             <div className="w-full sm:w-72 space-y-3">
               <div className="flex justify-between text-gray-600">
@@ -162,11 +235,6 @@ const OrderDetailsPage = () => {
               </div>
             </div>
           </div>
-
-          {/* Order Navigation */}
-          <Link to="/profile" className="text-blue-500 hover:underline">
-            ← Back to Profile
-          </Link>
         </div>
       )}
     </div>

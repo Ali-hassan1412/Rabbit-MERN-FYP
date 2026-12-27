@@ -9,7 +9,7 @@ const router = express.Router();
 // @desc Register a new user
 // @access Public
 router.post("/register", async (req, res) => {
-  const { name, email, password } = req.body;
+  const { name, email, password } = req.body || {};
   if (
     typeof name !== "string" ||
     typeof email !== "string" ||
@@ -48,7 +48,13 @@ router.post("/register", async (req, res) => {
         code: "EMAIL_EXISTS",
       });
 
-    user = new User({ name, email, password });
+    user = new User({
+      name: name.trim(),
+      email: email.trim(),
+      password,
+      role: "customer",
+      isOwner: false,
+    });
     await user.save();
 
     // Create JWT Payload
@@ -69,6 +75,7 @@ router.post("/register", async (req, res) => {
             name: user.name,
             email: user.email,
             role: user.role,
+            isOwner: user.isOwner === true,
           },
           token,
         });
@@ -81,7 +88,7 @@ router.post("/register", async (req, res) => {
         code: "EMAIL_EXISTS",
       });
     }
-    console.log(error);
+    console.error("User route error:", error.message);
     res.status(500).json({
       message: "Server error. Please try again later.",
     });
@@ -92,7 +99,7 @@ router.post("/register", async (req, res) => {
 // @desc Authenticate user
 // @access Public
 router.post("/login", async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password } = req.body || {};
   if (
     typeof email !== "string" ||
     typeof password !== "string" ||
@@ -148,6 +155,7 @@ router.post("/login", async (req, res) => {
             name: user.name,
             email: user.email,
             role: user.role,
+            isOwner: user.isOwner === true,
           },
           token,
         });

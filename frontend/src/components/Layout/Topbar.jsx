@@ -2,20 +2,20 @@ import { TbBrandMeta } from "react-icons/tb";
 import { IoLogoInstagram } from "react-icons/io";
 import { RiTwitterXLine } from "react-icons/ri";
 
-const Topbar = () => {
+const TopBar = () => {
   return (
     <div className="bg-rabbit-red text-white">
-      {/* Topbar Container */}
+      {/* TopBar Container */}
       <div className="container mx-auto flex items-center justify-between py-3 px-4">
         {/* Links */}
         <div className="md:flex items-center space-x-4 hidden">
-          <a href="#" className="hover:text-black">
+          <a href="https://www.facebook.com/" className="hover:text-black">
             <TbBrandMeta className="h-5 w-5" />
           </a>
-          <a href="#" className="hover:text-black">
+          <a href="https://www.instagram.com/" className="hover:text-black">
             <IoLogoInstagram className="h-5 w-5" />
           </a>
-          <a href="#" className="hover:text-black">
+          <a href="https://x.com/" className="hover:text-black">
             <RiTwitterXLine className="h-4 w-4" />
           </a>
         </div>
@@ -36,4 +36,4 @@ const Topbar = () => {
   );
 };
 
-export default Topbar;
+export default TopBar;

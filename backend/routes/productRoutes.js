@@ -14,14 +14,69 @@ const isValidPriceInput = (value) => {
   );
 };
 
-const validatePricingInput = (req, res, next) => {
-  const { price, discountPrice } = req.body;
-
-  if (price !== undefined && !isValidPriceInput(price)) {
-    return res.status(400).json({
+const validateProductInput = (req, res, next) => {
+  const invalid = (message) =>
+    res.status(400).json({
       code: "PRODUCT_VALIDATION_ERROR",
-      message: "Price must be a valid number.",
+      message,
     });
+
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return invalid("Invalid product data.");
+  }
+
+  const {
+    price,
+    discountPrice,
+    countInStock,
+    sizes,
+    colors,
+    images,
+    gender,
+    category,
+    isFeatured,
+    isPublished,
+    tags,
+    dimensions,
+    weight,
+  } = req.body;
+
+  // Validate required text fields
+  const requiredTextFields = [
+    "name",
+    "description",
+    "sku",
+    "category",
+    "collections",
+    "gender",
+  ];
+
+  for (const field of requiredTextFields) {
+    const value = req.body[field];
+
+    if (
+      (req.method === "POST" || value !== undefined) &&
+      (typeof value !== "string" || value.trim() === "")
+    ) {
+      return invalid(`${field} is required and must be valid text.`);
+    }
+  }
+
+  // Validate optional text fields
+  for (const field of ["brand", "material"]) {
+    const value = req.body[field];
+
+    if (value !== undefined && typeof value !== "string") {
+      return invalid(`${field} must be valid text.`);
+    }
+  }
+
+  // Validate pricing
+  if (
+    (req.method === "POST" || price !== undefined) &&
+    (!isValidPriceInput(price) || Number(price) < 0)
+  ) {
+    return invalid("Price must be a valid non-negative number.");
   }
 
   if (
@@ -29,10 +84,135 @@ const validatePricingInput = (req, res, next) => {
     discountPrice !== null &&
     !isValidPriceInput(discountPrice)
   ) {
-    return res.status(400).json({
-      code: "PRODUCT_VALIDATION_ERROR",
-      message: "Discount price must be a valid number.",
-    });
+    return invalid("Discount price must be a valid number.");
+  }
+
+  // Validate stock
+  if (
+    countInStock !== undefined &&
+    (!isValidPriceInput(countInStock) ||
+      !Number.isSafeInteger(Number(countInStock)) ||
+      Number(countInStock) < 0)
+  ) {
+    return invalid("Stock must be a non-negative whole number.");
+  }
+
+  // Validate category
+  if (
+    category !== undefined &&
+    !["Top Wear", "Bottom Wear"].includes(category)
+  ) {
+    return invalid("Invalid product category.");
+  }
+
+  // Validate gender
+  if (gender !== undefined && !["Men", "Women", "Unisex"].includes(gender)) {
+    return invalid("Invalid product gender.");
+  }
+
+  // Validate sizes and colors
+  const isValidVariantArray = (values) =>
+    Array.isArray(values) &&
+    values.length > 0 &&
+    values.every((value) => typeof value === "string" && value.trim() !== "") &&
+    new Set(values.map((value) => value.trim())).size === values.length;
+
+  if (
+    (req.method === "POST" || sizes !== undefined) &&
+    !isValidVariantArray(sizes)
+  ) {
+    return invalid(
+      "Please provide at least one valid size without duplicates.",
+    );
+  }
+
+  if (
+    (req.method === "POST" || colors !== undefined) &&
+    !isValidVariantArray(colors)
+  ) {
+    return invalid(
+      "Please provide at least one valid color without duplicates.",
+    );
+  }
+
+  // Validate product images
+  if (req.method === "POST" || images !== undefined) {
+    if (!Array.isArray(images) || images.length === 0) {
+      return invalid("At least one product image is required.");
+    }
+
+    for (const image of images) {
+      if (
+        !image ||
+        typeof image !== "object" ||
+        Array.isArray(image) ||
+        typeof image.url !== "string"
+      ) {
+        return invalid("Invalid product image.");
+      }
+
+      try {
+        const url = new URL(image.url.trim());
+
+        if (!["http:", "https:"].includes(url.protocol)) {
+          return invalid("Please provide a valid image URL.");
+        }
+      } catch {
+        return invalid("Please provide a valid image URL.");
+      }
+
+      if (image.altText !== undefined && typeof image.altText !== "string") {
+        return invalid("Image alt text must be valid text.");
+      }
+    }
+  }
+
+  // Validate product visibility
+  if (isFeatured !== undefined && typeof isFeatured !== "boolean") {
+    return invalid("Featured status must be true or false.");
+  }
+
+  if (isPublished !== undefined && typeof isPublished !== "boolean") {
+    return invalid("Published status must be true or false.");
+  }
+
+  // Validate optional tags
+  if (
+    tags !== undefined &&
+    (!Array.isArray(tags) ||
+      !tags.every((tag) => typeof tag === "string" && tag.trim() !== ""))
+  ) {
+    return invalid("Tags must be an array of valid text values.");
+  }
+
+  // Validate optional dimensions
+  if (dimensions !== undefined) {
+    if (
+      !dimensions ||
+      typeof dimensions !== "object" ||
+      Array.isArray(dimensions)
+    ) {
+      return invalid("Invalid product dimensions.");
+    }
+
+    for (const field of ["length", "width", "height"]) {
+      const value = dimensions[field];
+
+      if (
+        value !== undefined &&
+        (!isValidPriceInput(value) || Number(value) < 0)
+      ) {
+        return invalid(`Invalid product ${field}.`);
+      }
+    }
+  }
+
+  // Validate optional weight
+  if (
+    weight !== undefined &&
+    (!isValidPriceInput(weight) || Number(weight) < 0)
+  ) {
+    return invalid("Weight must be a valid non-negative number.");
   }
 
   next();
@@ -77,7 +257,7 @@ router.param("id", (req, res, next, id) => {
 // Create Product - @route POST /api/products
 // @desc Create a new Product
 // @access Private/Admin
-router.post("/", protect, admin, validatePricingInput, async (req, res) => {
+router.post("/", protect, admin, validateProductInput, async (req, res) => {
   try {
     const {
       name,
@@ -134,7 +314,7 @@ router.post("/", protect, admin, validatePricingInput, async (req, res) => {
 // Update the product - @route PUT /api/products/:id
 // @desc Update an existing product ID
 // @access Private/Admin
-router.put("/:id", protect, admin, validatePricingInput, async (req, res) => {
+router.put("/:id", protect, admin, validateProductInput, async (req, res) => {
   try {
     const {
       name,
@@ -387,6 +567,35 @@ router.get("/featured", async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).send("Server Error");
+  }
+});
+
+// Dynamic Price Range - @route GET /api/products/price-range
+// @desc Get the highest effective price of published products
+// @access Public
+router.get("/price-range", async (req, res) => {
+  try {
+    const products = await Product.find({
+      isPublished: true,
+    })
+      .select("price discountPrice -_id")
+      .lean();
+
+    const maxPrice = products.reduce(
+      (highest, product) => Math.max(highest, getEffectivePrice(product)),
+      0,
+    );
+
+    res.json({
+      minPrice: 0,
+      maxPrice: Math.ceil(maxPrice),
+    });
+  } catch (error) {
+    console.error("Price range error:", error);
+
+    res.status(500).json({
+      message: "Unable to retrieve product price range.",
+    });
   }
 });
 

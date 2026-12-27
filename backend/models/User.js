@@ -28,9 +28,20 @@ const userSchema = new mongoose.Schema(
       enum: ["customer", "admin"],
       default: "customer",
     },
+    isOwner: {
+      type: Boolean,
+      default: false,
+      immutable: true,
+    },
   },
   { timestamps: true },
 );
+
+userSchema.pre("validate", function () {
+  if (this.isOwner && this.role !== "admin") {
+    this.invalidate("role", "The store owner must remain an administrator.");
+  }
+});
 
 // Password Hash middleware before storing it on Database.
 userSchema.pre("save", async function () {
@@ -43,5 +54,13 @@ userSchema.pre("save", async function () {
 userSchema.methods.matchPassword = async function (enteredPassword) {
   return await bcrypt.compare(enteredPassword, this.password);
 };
+
+userSchema.index(
+  { isOwner: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { isOwner: true },
+  },
+);
 
 module.exports = mongoose.model("User", userSchema);

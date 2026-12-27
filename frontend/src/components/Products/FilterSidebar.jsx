@@ -1,21 +1,38 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { fetchPriceRange } from "../../redux/slices/productsSlice";
 
 const FilterSidebar = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const [filters, setFilters] = useState({
-    category: "",
-    gender: "",
-    color: "",
-    size: [],
-    material: [],
-    brand: [],
-    minPrice: 0,
-    maxPrice: 100,
-  });
+  const dispatch = useDispatch();
 
-  const [priceRange, setPriceRange] = useState([0, 100]);
+  const {
+    priceRange: catalogPriceRange,
+    priceRangeLoading,
+    priceRangeError,
+  } = useSelector((state) => state.products);
+
+  useEffect(() => {
+    dispatch(fetchPriceRange());
+  }, [dispatch]);
+
+  const maxAvailablePrice = catalogPriceRange?.maxPrice ?? 0;
+  const filters = {
+    category: searchParams.get("category") || "",
+    gender: searchParams.get("gender") || "",
+    color: searchParams.get("color") || "",
+    size: searchParams.get("size")?.split(",").filter(Boolean) || [],
+    material: searchParams.get("material")?.split(",").filter(Boolean) || [],
+    brand: searchParams.get("brand")?.split(",").filter(Boolean) || [],
+    minPrice: searchParams.get("minPrice") ?? "",
+    maxPrice: searchParams.get("maxPrice") ?? "",
+  };
+
+  const selectedMaxPrice =
+    filters.maxPrice === ""
+      ? maxAvailablePrice
+      : Math.min(maxAvailablePrice, Math.max(0, Number(filters.maxPrice) || 0));
 
   const categories = ["Top Wear", "Bottom Wear"];
 
@@ -56,23 +73,6 @@ const FilterSidebar = () => {
 
   const genders = ["Men", "Women"];
 
-  useEffect(() => {
-    const params = Object.fromEntries([...searchParams]);
-    // {category: 'Top Wear', maxPrice: 100} => params.category
-
-    setFilters({
-      category: params.category || "",
-      gender: params.gender || "",
-      color: params.color || "",
-      size: params.size ? params.size.split(",") : [],
-      material: params.material ? params.material.split(",") : [],
-      brand: params.brand ? params.brand.split(",") : [],
-      minPrice: params.minPrice || 0,
-      maxPrice: params.maxPrice || 100,
-    });
-    setPriceRange([0, params.maxPrice || 100]);
-  }, [searchParams]);
-
   const handleFilterChange = (e) => {
     const { name, value, checked, type } = e.target;
     let newFilters = { ...filters };
@@ -85,35 +85,64 @@ const FilterSidebar = () => {
     } else {
       newFilters[name] = value;
     }
-    setFilters(newFilters);
     updateURLParams(newFilters);
   };
 
   const updateURLParams = (newFilters) => {
-    const params = new URLSearchParams();
-    // {category: "Top Wear", size: ["XS", "S"]}
-    Object.keys(newFilters).forEach((key) => {
-      if (Array.isArray(newFilters[key]) && newFilters[key].length > 0) {
-        params.append(key, newFilters[key].join(",")); // it'll look like this "XS","S"
-      } else if (newFilters[key]) {
-        params.append(key, newFilters[key]);
+    const params = new URLSearchParams(searchParams);
+
+    Object.entries(newFilters).forEach(([key, value]) => {
+      if (Array.isArray(value)) {
+        if (value.length > 0) {
+          params.set(key, value.join(","));
+        } else {
+          params.delete(key);
+        }
+      } else if (value !== "" && value != null) {
+        params.set(key, String(value));
+      } else {
+        params.delete(key);
       }
     });
+
     setSearchParams(params);
-    navigate(`?${params.toString()}`); // so the value be something like this ?category=Bottom+Wear&size=XS%2CS (%2C means ,)
   };
 
   const handlePriceChange = (e) => {
-    const newPrice = e.target.value;
-    setPriceRange([0, newPrice]);
-    const newFilters = { ...filters, minPrice: 0, maxPrice: newPrice };
-    setFilters(filters);
-    updateURLParams(newFilters);
+    const newPrice = Number(e.target.value);
+
+    updateURLParams({
+      ...filters,
+      minPrice: "",
+      maxPrice: newPrice >= maxAvailablePrice ? "" : newPrice,
+    });
   };
 
   return (
     <div className="p-4">
-      <h3 className="text-xl font-medium text-gray-800 mb-4">Filters</h3>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-xl font-medium text-gray-800">Filters</h3>
+
+        {Object.values(filters).some((value) =>
+          Array.isArray(value) ? value.length > 0 : value !== "",
+        ) && (
+          <button
+            type="button"
+            onClick={() => {
+              const params = new URLSearchParams(searchParams);
+
+              Object.keys(filters).forEach((key) => {
+                params.delete(key);
+              });
+
+              setSearchParams(params);
+            }}
+            className="text-sm text-blue-600 hover:underline cursor-pointer"
+          >
+            Reset Filters
+          </button>
+        )}
+      </div>
 
       {/* Category Filter */}
       <div className="mb-6">
@@ -227,19 +256,32 @@ const FilterSidebar = () => {
         <label className="block text-gray-600 font-medium mb-2">
           Price Range
         </label>
-        <input
-          type="range"
-          name="priceRange"
-          min={0}
-          max={100}
-          value={priceRange[1]}
-          onChange={handlePriceChange}
-          className="w-full h-2 bg-gray-300 rounded-lg appearance-none cursor-pointer"
-        />
-        <div className="flex justify-between text-gray-600 mt-2">
-          <span>Rs.0</span>
-          <span>Rs.{priceRange[1]}</span>
-        </div>
+
+        {priceRangeLoading ? (
+          <p className="text-sm text-gray-500">Loading price range...</p>
+        ) : priceRangeError || !catalogPriceRange ? (
+          <p className="text-sm text-red-500">Unable to load price range.</p>
+        ) : (
+          <>
+            <input
+              type="range"
+              name="priceRange"
+              min={0}
+              max={maxAvailablePrice}
+              step={1}
+              value={selectedMaxPrice}
+              onChange={handlePriceChange}
+              disabled={maxAvailablePrice === 0}
+              aria-label="Maximum product price"
+              className="w-full h-2 bg-gray-300 rounded-lg appearance-none cursor-pointer disabled:cursor-not-allowed"
+            />
+
+            <div className="flex justify-between text-gray-600 mt-2">
+              <span>Rs.0</span>
+              <span>Rs.{selectedMaxPrice}</span>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

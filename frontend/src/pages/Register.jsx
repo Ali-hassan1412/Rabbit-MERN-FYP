@@ -22,7 +22,7 @@ const Register = () => {
   const isCheckoutRedirect = redirect.includes("checkout");
 
   const inputClass = (field) =>
-    `w-full p-2 border rounded outline-none transition ${
+    `w-full min-w-0 px-3 py-3 text-base border rounded-md outline-none transition ${
       errors[field]
         ? "border-red-500 ring-1 ring-red-500 focus:ring-2 focus:ring-red-500"
         : "border-gray-300 focus:ring-1 focus:ring-black"
@@ -84,7 +84,7 @@ const Register = () => {
         navigate(isCheckoutRedirect ? "/checkout" : "/", {
           replace: true,
         });
-      } catch (cartError) {
+      } catch {
         toast.error(
           "Account created successfully, but cart recovery failed. Please refresh to retry.",
           {
@@ -113,18 +113,20 @@ const Register = () => {
 
   return (
     <div className="flex">
-      <div className="w-full md:w-1/2 flex flex-col justify-center items-center p-8 md:p-12">
+      <div className="w-full min-w-0 md:w-1/2 flex flex-col justify-center items-center px-4 py-8 sm:p-8 lg:p-12">
         <form
           noValidate
           onSubmit={handleSubmit}
-          className="w-full max-w-md bg-white p-8 rounded-lg border border-gray-200 shadow-sm"
+          className="w-full max-w-md bg-white p-4 sm:p-6 lg:p-8 rounded-lg border border-gray-200 shadow-sm"
         >
           <div className="flex justify-center mb-6">
             <h2 className="text-xl font-medium">Rabbit</h2>
           </div>
-          <h2 className="text-2xl font-bold text-center mb-6">Hey there! 👋</h2>
-          <p className="text-center mb-6">
-            Enter your name, username and password to Register.
+          <h2 className="text-xl sm:text-2xl font-bold text-center mb-4 sm:mb-6">
+            Hey there! 👋
+          </h2>
+          <p className="text-sm sm:text-base text-center text-gray-600 mb-6">
+            Enter your name, email and password to create an account.
           </p>
           <div className="mb-4">
             <label className="block text-sm font-semibold mb-2">Name</label>
@@ -170,7 +172,7 @@ const Register = () => {
           </div>
           <button
             type="submit"
-            className="w-full bg-black text-white p-2 rounded-lg font-semibold hover:bg-gray-800 transition cursor-pointer"
+            className="w-full bg-black text-white py-3.5 rounded-lg font-semibold enabled:hover:bg-gray-800 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={loading || submitting}
           >
             {loading || submitting ? "Signing Up..." : "Sign Up"}
@@ -191,7 +193,7 @@ const Register = () => {
         <div className="h-full flex flex-col justify-center items-center">
           <img
             src={register}
-            alt="Login to Account"
+            alt="Create an Account"
             className="h-187 w-full object-cover"
           />
         </div>

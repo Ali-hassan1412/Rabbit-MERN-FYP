@@ -23,8 +23,12 @@ export const fetchProductsByFilters = createAsyncThunk(
     if (size) query.append("size", size);
     if (color) query.append("color", color);
     if (gender) query.append("gender", gender);
-    if (minPrice) query.append("minPrice", minPrice);
-    if (maxPrice) query.append("maxPrice", maxPrice);
+    if (minPrice != null && minPrice !== "") {
+      query.append("minPrice", minPrice);
+    }
+    if (maxPrice != null && maxPrice !== "") {
+      query.append("maxPrice", maxPrice);
+    }
     if (sortBy) query.append("sortBy", sortBy);
     if (search) query.append("search", search);
     if (category) query.append("category", category);
@@ -35,6 +39,17 @@ export const fetchProductsByFilters = createAsyncThunk(
     const response = await axios.get(
       `${import.meta.env.VITE_BACKEND_URL}/api/products?${query.toString()}`,
     );
+    return response.data;
+  },
+);
+
+export const fetchPriceRange = createAsyncThunk(
+  "products/fetchPriceRange",
+  async () => {
+    const response = await axios.get(
+      `${import.meta.env.VITE_BACKEND_URL}/api/products/price-range`,
+    );
+
     return response.data;
   },
 );
@@ -102,6 +117,9 @@ const productsSlice = createSlice({
     products: [],
     selectedProduct: null, // Store the details of the single Product
     similarProducts: [],
+    priceRange: null,
+    priceRangeLoading: false,
+    priceRangeError: null,
     loading: false,
     error: null,
     filters: {
@@ -140,6 +158,18 @@ const productsSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase(fetchPriceRange.pending, (state) => {
+        state.priceRangeLoading = true;
+        state.priceRangeError = null;
+      })
+      .addCase(fetchPriceRange.fulfilled, (state, action) => {
+        state.priceRangeLoading = false;
+        state.priceRange = action.payload;
+      })
+      .addCase(fetchPriceRange.rejected, (state, action) => {
+        state.priceRangeLoading = false;
+        state.priceRangeError = action.error.message;
+      })
       // handle fetching products with filter
       .addCase(fetchProductsByFilters.pending, (state) => {
         state.loading = true;

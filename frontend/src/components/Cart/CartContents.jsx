@@ -6,8 +6,12 @@ import {
 } from "../../redux/slices/cartSlice";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import {
+  PRODUCT_PLACEHOLDER,
+  handleProductImageError,
+} from "../../utils/productImage";
 
-const CartContents = ({ cart, userId, guestId }) => {
+const CartContents = ({ cart, userId, guestId, closeCartDrawer }) => {
   const dispatch = useDispatch();
 
   const { loading, recovering, activeReconcileRequestId } = useSelector(
@@ -46,9 +50,13 @@ const CartContents = ({ cart, userId, guestId }) => {
     if (isCartBusy) return;
 
     try {
-      await dispatch(
+      const updatedCart = await dispatch(
         removeFromCart({ productId, guestId, userId, size, color }),
       ).unwrap();
+
+      if (updatedCart?.products?.length === 0) {
+        closeCartDrawer?.();
+      }
     } catch (error) {
       toast.error(error?.message || "Failed to remove product from cart.", {
         duration: 2500,
@@ -58,30 +66,38 @@ const CartContents = ({ cart, userId, guestId }) => {
 
   return (
     <div>
-      {cart.products.map((product, index) => (
+      {cart.products.map((product) => (
         <div
-          key={index}
-          className="flex items-start justify-between py-4 border-b"
+          key={`${product.productId}-${product.size}-${product.color}`}
+          className="flex items-start justify-between gap-2 sm:gap-3 py-4 border-b border-gray-200"
         >
-          <div className="flex items-start">
-            <Link to={`/product/${product.productId}`}>
+          <div className="flex flex-1 min-w-0 items-start gap-2 sm:gap-3">
+            <Link
+              to={`/product/${product.productId}`}
+              className="shrink-0"
+              onClick={closeCartDrawer}
+            >
               <img
-                src={product.image}
+                src={product.image || PRODUCT_PLACEHOLDER}
                 alt={product.name}
-                className="w-20 h-24 object-cover mr-4 rounded cursor-pointer"
+                className="w-14 h-20 sm:w-20 sm:h-24 object-cover rounded cursor-pointer"
+                onError={handleProductImageError}
               />
             </Link>
-            <div>
+            <div className="min-w-0">
               <Link
                 to={`/product/${product.productId}`}
                 className="hover:underline"
+                onClick={closeCartDrawer}
               >
-                <h3>{product.name}</h3>
+                <h3 className="text-sm sm:text-base font-medium wrap-break-words">
+                  {product.name}
+                </h3>
               </Link>
-              <p className="text-sm text-gray-500">
+              <p className="text-xs sm:text-sm text-gray-500 mt-1 wrap-break-words">
                 Size: {product.size} | Color: {product.color}
               </p>
-              <div className="flex items-center mt-2">
+              <div className="flex items-center space-x-4 mt-2">
                 <button
                   onClick={() =>
                     handleAddToCart(
@@ -92,12 +108,14 @@ const CartContents = ({ cart, userId, guestId }) => {
                       product.color,
                     )
                   }
-                  disabled={isCartBusy}
-                  className="border rounded px-2 py-1 text-xl font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={isCartBusy || product.quantity <= 1}
+                  className="px-3 py-1 bg-gray-200 rounded text-lg cursor-pointer hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   -
                 </button>
-                <span className="mx-4">{product.quantity}</span>
+                <span className="min-w-5 text-center text-sm font-medium">
+                  {product.quantity}
+                </span>
                 <button
                   onClick={() =>
                     handleAddToCart(
@@ -109,15 +127,17 @@ const CartContents = ({ cart, userId, guestId }) => {
                     )
                   }
                   disabled={isCartBusy}
-                  className="border rounded px-2 py-1 text-xl font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-3 py-1 bg-gray-200 rounded text-lg cursor-pointer hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   +
                 </button>
               </div>
             </div>
           </div>
-          <div>
-            <p>Rs. {(product.price * product.quantity).toLocaleString()}</p>
+          <div className="shrink-0 text-right">
+            <p className="text-xs sm:text-sm font-semibold whitespace-nowrap">
+              Rs. {(product.price * product.quantity).toFixed(2)}
+            </p>
             <button
               onClick={() =>
                 handleRemoveFromCart(
@@ -127,9 +147,10 @@ const CartContents = ({ cart, userId, guestId }) => {
                 )
               }
               disabled={isCartBusy}
-              className="cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label={`Remove ${product.name} from cart`}
+              className="inline-flex items-center justify-center w-9 h-9 mt-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <RiDeleteBin3Line className="h-6 w-6 mt-2 text-red-600" />
+              <RiDeleteBin3Line className="h-5 w-5 text-red-600" />
             </button>
           </div>
         </div>

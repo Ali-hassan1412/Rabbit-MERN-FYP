@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import ProductGrid from "./ProductGrid";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { HiOutlinePencilSquare } from "react-icons/hi2";
 import { useDispatch, useSelector } from "react-redux";
 import {
   fetchProductDetails,
@@ -14,15 +15,36 @@ import {
   getEffectivePrice,
   getDiscountPercentage,
 } from "../../utils/productPricing";
+import {
+  PRODUCT_PLACEHOLDER,
+  handleProductImageError,
+} from "../../utils/productImage";
 
 const ProductDetails = ({ productId }) => {
   const { id } = useParams();
+  const productFetchId = productId || id;
+
+  return (
+    <ProductDetailsContent
+      key={productFetchId}
+      productFetchId={productFetchId}
+    />
+  );
+};
+
+const ProductDetailsContent = ({ productFetchId }) => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const { selectedProduct, loading, error, similarProducts } = useSelector(
-    (state) => state.products,
-  );
+  const {
+    selectedProduct: fetchedProduct,
+    loading,
+    error,
+    similarProducts,
+  } = useSelector((state) => state.products);
+
+  const selectedProduct =
+    fetchedProduct?._id === productFetchId ? fetchedProduct : null;
   const { user, guestId } = useSelector((state) => state.auth);
   const {
     cart,
@@ -60,13 +82,17 @@ const ProductDetails = ({ productId }) => {
     }
   };
 
-  const [mainImage, setMainImage] = useState(null);
+  const [chosenImage, setMainImage] = useState(null);
+
+  const mainImage = selectedProduct?.images?.some(
+    (image) => image.url === chosenImage,
+  )
+    ? chosenImage
+    : selectedProduct?.images?.[0]?.url || PRODUCT_PLACEHOLDER;
   const [selectedSize, setSelectedSize] = useState("");
   const [selectedColor, setSelectedColor] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [isButtonDisabled, setIsButtonDisabled] = useState(false);
-
-  const productFetchId = productId || id;
 
   // Calculate total product quantity already in the cart
   const quantityInCart = (cart?.products || []).reduce(
@@ -81,6 +107,27 @@ const ProductDetails = ({ productId }) => {
     (selectedProduct?.countInStock ?? 0) - quantityInCart,
   );
 
+  const validQuantity =
+    availableStock === 0 ? 0 : Math.min(Math.max(quantity, 1), availableStock);
+
+  if (quantity !== validQuantity) {
+    setQuantity(validQuantity);
+  }
+
+  if (selectedSize && !selectedProduct?.sizes?.includes(selectedSize)) {
+    setSelectedSize("");
+  }
+
+  if (selectedColor && !selectedProduct?.colors?.includes(selectedColor)) {
+    setSelectedColor("");
+  }
+
+  if (
+    chosenImage &&
+    !selectedProduct?.images?.some((image) => image.url === chosenImage)
+  ) {
+    setMainImage(null);
+  }
   const isOutOfStock = selectedProduct?.countInStock === 0;
 
   const isSizeValid = selectedProduct?.sizes?.includes(selectedSize) || false;
@@ -102,37 +149,6 @@ const ProductDetails = ({ productId }) => {
       dispatch(fetchSimilarProducts({ id: productFetchId }));
     }
   }, [dispatch, productFetchId]);
-  // Reset selections when switching products
-  useEffect(() => {
-    setSelectedSize("");
-    setSelectedColor("");
-    setQuantity(1);
-    setMainImage(null);
-  }, [productFetchId]);
-
-  // Keep quantity within available stock
-  useEffect(() => {
-    setQuantity((prev) =>
-      availableStock === 0 ? 0 : Math.min(Math.max(prev, 1), availableStock),
-    );
-  }, [availableStock, productFetchId]);
-
-  // Clear selections that are no longer available
-  useEffect(() => {
-    setSelectedSize((prev) =>
-      selectedProduct?.sizes?.includes(prev) ? prev : "",
-    );
-
-    setSelectedColor((prev) =>
-      selectedProduct?.colors?.includes(prev) ? prev : "",
-    );
-  }, [selectedProduct]);
-
-  useEffect(() => {
-    if (selectedProduct?.images?.length > 0) {
-      setMainImage(selectedProduct.images[0].url);
-    }
-  }, [selectedProduct]);
 
   // function for inc and dec in Quantity
   const handleQuantityChange = (action) => {
@@ -221,68 +237,71 @@ const ProductDetails = ({ productId }) => {
   }
 
   return (
-    <div className="p-6">
+    <div className="p-2 sm:p-4 lg:p-6">
       {selectedProduct && (
-        <div className="max-w-6xl mx-auto bg-white p-8 rounded-lg">
-          <div className="flex flex-col md:flex-row">
+        <div className="max-w-6xl mx-auto bg-white p-3 sm:p-5 lg:p-8 rounded-lg">
+          <div className="flex flex-col lg:flex-row lg:gap-6 xl:gap-10">
             {/* Left Thumbnails */}
-            <div className="hidden md:flex flex-col space-y-4 mr-6">
+            <div className="hidden lg:flex flex-col gap-3 shrink-0">
               {selectedProduct.images.map((image, index) => (
                 <img
                   key={index}
                   src={image.url}
                   alt={image.altText || `Thumbnail ${index}`}
-                  className={`w-20 h-20 object-cover rounded-lg cursor-pointer border ${
+                  className={`w-16 h-16 sm:w-20 sm:h-20 shrink-0 object-cover rounded-lg cursor-pointer border ${
                     mainImage === image.url ? "border-black" : "border-gray-300"
                   }`}
                   onClick={() => setMainImage(image.url)}
-                  onError={(e) => {
-                    e.currentTarget.src =
-                      "https://placehold.co/500x500?text=Product+Image";
-                  }}
+                  onError={handleProductImageError}
                 />
               ))}
             </div>
 
             {/* Main Image */}
-            <div className="md:w-1/2">
+            <div className="w-full lg:flex-1 lg:min-w-0">
               <div className="mb-4">
                 <img
                   src={mainImage}
                   alt="Main Product"
                   className="w-full h-auto object-cover rounded-lg"
-                  onError={(e) => {
-                    e.currentTarget.src =
-                      "https://placehold.co/500x500?text=Product+Image";
-                  }}
+                  onError={handleProductImageError}
                 />
               </div>
             </div>
 
             {/* Mobile Thumbnail */}
-            <div className="md:hidden flex space-x-4 mb-4">
+            <div className="lg:hidden flex gap-3 mb-5 overflow-x-auto pb-2">
               {selectedProduct.images.map((image, index) => (
                 <img
                   key={index}
                   src={image.url}
                   alt={image.altText || `Thumbnail ${index}`}
-                  className={`w-20 h-20 object-cover rounded-lg cursor-pointer border ${
+                  className={`w-16 h-16 sm:w-20 sm:h-20 shrink-0 object-cover rounded-lg cursor-pointer border ${
                     mainImage === image.url ? "border-black" : "border-gray-300"
                   }`}
                   onClick={() => setMainImage(image.url)}
-                  onError={(e) => {
-                    e.currentTarget.src =
-                      "https://placehold.co/500x500?text=Product+Image";
-                  }}
+                  onError={handleProductImageError}
                 />
               ))}
             </div>
 
             {/* Right Side */}
-            <div className="md:w-1/2 md:ml-10">
-              <h1 className="text-2xl md:text-3xl font-semibold mb-2">
-                {selectedProduct.name}
-              </h1>
+            <div className="w-full min-w-0 lg:flex-1">
+              <div className="flex items-start justify-between gap-3 mb-3">
+                <h1 className="flex-1 min-w-0 text-xl sm:text-2xl lg:text-3xl font-semibold wrap-break-words">
+                  {selectedProduct.name}
+                </h1>
+
+                {user?.role === "admin" && (
+                  <Link
+                    to={`/admin/products/${selectedProduct._id}/edit`}
+                    className="inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap border border-black text-black bg-white px-3 py-2 rounded text-xs sm:text-sm font-medium hover:ring hover:ring-black focus-visible:ring focus-visible:ring-black transition-all duration-300 cursor-pointer"
+                  >
+                    <HiOutlinePencilSquare className="w-4 h-4" />
+                    Edit Product
+                  </Link>
+                )}
+              </div>
 
               <div className="flex flex-wrap items-center gap-3 mb-4">
                 <span className="text-2xl font-semibold text-gray-900">
@@ -301,14 +320,14 @@ const ProductDetails = ({ productId }) => {
                   </>
                 )}
               </div>
-              <p className="text-gray-600 mb-4">
+              <p className="text-sm sm:text-base text-gray-600 mb-4 leading-relaxed wrap-break-words">
                 {selectedProduct.description}
               </p>
 
               {/* Colors */}
               <div className="mb-4">
                 <p className="text-gray-700 ">Colors:</p>
-                <div className="flex gap-2 mt-2">
+                <div className="flex flex-wrap gap-2 mt-2">
                   {selectedProduct.colors.map((color) => (
                     <button
                       key={color}
@@ -334,7 +353,7 @@ const ProductDetails = ({ productId }) => {
               {/* Sizes */}
               <div className="mb-4">
                 <p className="text-gray-700 ">Size:</p>
-                <div className="flex gap-2 mt-2">
+                <div className="flex flex-wrap gap-2 mt-2">
                   {selectedProduct.sizes.map((size) => (
                     <button
                       key={size}
@@ -362,7 +381,7 @@ const ProductDetails = ({ productId }) => {
                       availableStock === 0 ||
                       quantity <= 1
                     }
-                    className="px-2 py-1 bg-gray-200 rounded text-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="w-11 h-11 flex items-center justify-center bg-gray-200 rounded text-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     -
                   </button>
@@ -376,7 +395,7 @@ const ProductDetails = ({ productId }) => {
                       availableStock === 0 ||
                       quantity >= availableStock
                     }
-                    className="px-2 py-1 bg-gray-200 rounded text-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="w-11 h-11 flex items-center justify-center bg-gray-200 rounded text-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     +
                   </button>
@@ -387,7 +406,7 @@ const ProductDetails = ({ productId }) => {
               <button
                 onClick={handleAddToCart}
                 disabled={isAddToCartDisabled}
-                className="bg-black text-white py-2 px-6 rounded w-full mb-4 cursor-pointer enabled:hover:bg-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="bg-black text-white py-3 px-4 rounded w-full mb-4 text-sm sm:text-base font-medium cursor-pointer enabled:hover:bg-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isButtonDisabled
                   ? "Adding..."
@@ -403,7 +422,7 @@ const ProductDetails = ({ productId }) => {
                 <button
                   onClick={handleCheckout}
                   disabled={isCartBusy || isButtonDisabled}
-                  className="block w-full text-center border border-black text-black py-2 px-6 rounded mb-4 enabled:hover:ring-black enabled:hover:ring transition-all duration-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="block w-full text-center border border-black text-black py-3 px-4 rounded mb-4 text-sm sm:text-base font-medium enabled:hover:ring-black enabled:hover:ring transition-all duration-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {activeReconcileRequestId
                     ? "VALIDATING CART..."
@@ -431,7 +450,7 @@ const ProductDetails = ({ productId }) => {
           </div>
 
           {/* Similar Products Section */}
-          <div className="mt-20">
+          <div className="mt-10 sm:mt-14 lg:mt-20">
             <h2 className="text-2xl text-center font-medium mb-4">
               You May Also Like
             </h2>

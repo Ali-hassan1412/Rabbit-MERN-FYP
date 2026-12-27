@@ -10,6 +10,7 @@ const productSchema = new mongoose.Schema(
     description: {
       type: String,
       required: true,
+      trim: true,
     },
     price: {
       type: Number,
@@ -48,44 +49,88 @@ const productSchema = new mongoose.Schema(
       type: String,
       unique: true,
       required: true,
+      trim: true,
     },
     category: {
       type: String,
       required: true,
+      trim: true,
+      enum: ["Top Wear", "Bottom Wear"],
     },
     brand: {
       type: String,
     },
     sizes: {
-      type: [String],
+      type: [{ type: String, trim: true }],
       required: true,
+      validate: {
+        validator: (values) =>
+          Array.isArray(values) &&
+          values.length > 0 &&
+          values.every(
+            (value) => typeof value === "string" && value.trim() !== "",
+          ) &&
+          new Set(values).size === values.length,
+        message: "Please provide at least one valid size without duplicates.",
+      },
     },
     colors: {
-      type: [String],
+      type: [{ type: String, trim: true }],
       required: true,
+      validate: {
+        validator: (values) =>
+          Array.isArray(values) &&
+          values.length > 0 &&
+          values.every(
+            (value) => typeof value === "string" && value.trim() !== "",
+          ) &&
+          new Set(values).size === values.length,
+        message: "Please provide at least one valid color without duplicates.",
+      },
     },
     collections: {
       type: String,
       required: true,
+      trim: true,
     },
     material: {
       type: String,
     },
     gender: {
       type: String,
+      required: true,
       enum: ["Men", "Women", "Unisex"],
     },
-    images: [
-      {
-        url: {
-          type: String,
-          required: true,
+    images: {
+      type: [
+        {
+          url: {
+            type: String,
+            required: true,
+            trim: true,
+            validate: {
+              validator: (value) => {
+                try {
+                  const url = new URL(value);
+                  return ["http:", "https:"].includes(url.protocol);
+                } catch {
+                  return false;
+                }
+              },
+              message: "Please provide a valid image URL.",
+            },
+          },
+          altText: {
+            type: String,
+            trim: true,
+          },
         },
-        altText: {
-          type: String,
-        },
+      ],
+      validate: {
+        validator: (images) => Array.isArray(images) && images.length > 0,
+        message: "At least one product image is required.",
       },
-    ],
+    },
     isFeatured: {
       type: Boolean,
       default: false,

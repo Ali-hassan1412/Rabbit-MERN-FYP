@@ -3,6 +3,10 @@ import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import {
+  getProductImage,
+  handleProductImageError,
+} from "../../utils/productImage";
+import {
   hasValidDiscount,
   getEffectivePrice,
   getDiscountPercentage,
@@ -51,9 +55,18 @@ const NewArrivals = () => {
   };
 
   const scroll = (direction) => {
-    const scrollAmount = direction === "left" ? -300 : 300;
-    scrollRef.current.scrollBy({
-      left: scrollAmount,
+    const container = scrollRef.current;
+
+    if (!container || !container.firstElementChild) return;
+
+    const cardWidth = container.firstElementChild.getBoundingClientRect().width;
+
+    const gap = parseFloat(getComputedStyle(container).columnGap) || 0;
+
+    const scrollAmount = cardWidth + gap;
+
+    container.scrollBy({
+      left: direction === "left" ? -scrollAmount : scrollAmount,
       behavior: "smooth",
     });
   };
@@ -65,9 +78,9 @@ const NewArrivals = () => {
     if (container) {
       const leftScroll = container.scrollLeft;
       const rightScrollable =
-        container.scrollWidth > leftScroll + container.clientWidth;
+        container.scrollWidth - container.clientWidth - leftScroll > 1;
 
-      setCanScrollLeft(leftScroll > 0);
+      setCanScrollLeft(leftScroll > 1);
       setCanScrollRight(rightScrollable);
     }
   };
@@ -76,16 +89,24 @@ const NewArrivals = () => {
     const container = scrollRef.current;
     if (container) {
       container.addEventListener("scroll", updateScrollButtons);
+      window.addEventListener("resize", updateScrollButtons);
+
       updateScrollButtons();
-      return () => container.removeEventListener("scroll", updateScrollButtons);
+
+      return () => {
+        container.removeEventListener("scroll", updateScrollButtons);
+        window.removeEventListener("resize", updateScrollButtons);
+      };
     }
   }, [newArrivals]);
   return (
-    <section className="py-16 px-4">
+    <section className="py-10 sm:py-12 lg:py-16 px-4">
       <div className="container mx-auto text-center mb-10 relative">
-        <h2 className="text-3xl font-bold mb-4">Explore New Arrivals</h2>
-        <p className="text-lg text-gray-600 mb-14">
-          Discover the latest styles straight off the runaway, freshly added to
+        <h2 className="text-2xl sm:text-3xl font-bold mb-4">
+          Explore New Arrivals
+        </h2>
+        <p className="text-sm sm:text-base lg:text-lg text-gray-600 mb-14">
+          Discover the latest styles straight off the runway, freshly added to
           keep your wardrobe on the cutting edge of fashion.
         </p>
 
@@ -119,7 +140,7 @@ const NewArrivals = () => {
       {/* Scrollable Content */}
       <div
         ref={scrollRef}
-        className={`container mx-auto overflow-x-scroll flex space-x-6 relative ${
+        className={`container mx-auto overflow-x-auto flex gap-3 sm:gap-4 lg:gap-6 relative ${
           isDragging ? "cursor-grabbing" : "cursor-grab"
         }`}
         onMouseDown={handleMouseDown}
@@ -130,21 +151,20 @@ const NewArrivals = () => {
         {newArrivals.map((product) => (
           <div
             key={product._id}
-            className="min-w-full sm:min-w-[50%] lg:min-w-[30%] relative"
+            className="w-[75%] sm:w-[48%] lg:w-[30%] shrink-0 relative"
           >
             <Link to={`/product/${product._id}`} className="block">
               <img
-                src={product.images[0]?.url}
-                alt={product.images[0]?.altText || product.name}
-                className="w-full h-125 object-cover rounded-lg"
+                src={getProductImage(product)}
+                alt={product.images?.[0]?.altText || product.name}
+                className="w-full h-80 sm:h-100 lg:h-125 object-cover rounded-lg"
                 draggable="false"
-                onError={(e) => {
-                  e.currentTarget.src =
-                    "https://placehold.co/500x500?text=Product+Image";
-                }}
+                onError={handleProductImageError}
               />
-              <div className="absolute bottom-0 left-0 right-0 bg-black/20 backdrop-blur-md text-white p-4 rounded-b-lg">
-                <h4 className="font-medium">{product.name}</h4>
+              <div className="absolute bottom-0 left-0 right-0 bg-black/40 backdrop-blur-md text-white p-3 sm:p-4 rounded-b-lg">
+                <h4 className="text-sm sm:text-base font-medium">
+                  {product.name}
+                </h4>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className="font-medium text-white">
                     Rs. {getEffectivePrice(product).toFixed(2)}

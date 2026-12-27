@@ -11,11 +11,12 @@ import { logout } from "../../redux/slices/authSlice";
 import { clearCart } from "../../redux/slices/cartSlice";
 import { toast } from "sonner";
 
-const AdminSidebar = () => {
+const AdminSidebar = ({ closeSidebar }) => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
   const handleLogout = () => {
+    closeSidebar();
     dispatch(logout());
     dispatch(clearCart());
 
@@ -29,7 +30,11 @@ const AdminSidebar = () => {
   return (
     <div className="p-6">
       <div className="mb-6">
-        <Link to="/admin" className="text-2xl font-medium">
+        <Link
+          to="/admin"
+          className="text-2xl font-medium"
+          onClick={closeSidebar}
+        >
           Rabbit
         </Link>
       </div>
@@ -40,6 +45,7 @@ const AdminSidebar = () => {
         {/* Users */}
         <NavLink
           to="/admin/users"
+          onClick={closeSidebar}
           className={({ isActive }) =>
             isActive
               ? "bg-gray-700 text-white py-3 px-4 rounded flex items-center space-x-2"
@@ -53,6 +59,7 @@ const AdminSidebar = () => {
         {/* Products */}
         <NavLink
           to="/admin/products"
+          onClick={closeSidebar}
           className={({ isActive }) =>
             isActive
               ? "bg-gray-700 text-white py-3 px-4 rounded flex items-center space-x-2"
@@ -66,6 +73,7 @@ const AdminSidebar = () => {
         {/* Orders */}
         <NavLink
           to="/admin/orders"
+          onClick={closeSidebar}
           className={({ isActive }) =>
             isActive
               ? "bg-gray-700 text-white py-3 px-4 rounded flex items-center space-x-2"
@@ -79,6 +87,7 @@ const AdminSidebar = () => {
         {/* Store */}
         <NavLink
           to="/"
+          onClick={closeSidebar}
           className={({ isActive }) =>
             isActive
               ? "bg-gray-700 text-white py-3 px-4 rounded flex items-center space-x-2"

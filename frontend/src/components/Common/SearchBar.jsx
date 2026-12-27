@@ -7,9 +7,8 @@ import {
   setFilters,
 } from "../../redux/slices/productsSlice";
 
-const SearchBar = () => {
+const SearchBar = ({ isOpen, setIsOpen }) => {
   const [searchTerm, setSearchTerm] = useState("");
-  const [isOpen, setIsOpen] = useState(false);
 
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
@@ -44,7 +43,7 @@ const SearchBar = () => {
       document.removeEventListener("pointerdown", handleOutsideClick);
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [isOpen]);
+  }, [isOpen, setIsOpen]);
 
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -58,7 +57,9 @@ const SearchBar = () => {
     e.preventDefault();
     dispatch(setFilters({ search: searchTerm }));
     dispatch(fetchProductsByFilters({ search: searchTerm }));
-    navigate(`/collections/all?search=${searchTerm}`);
+    navigate(
+      `/collections/all?search=${encodeURIComponent(searchTerm.trim())}`,
+    );
     setIsOpen(false); // Close the search bar after submission
   };
 
@@ -72,7 +73,10 @@ const SearchBar = () => {
           onSubmit={handleSearch}
           className="relative flex items-center justify-center w-full"
         >
-          <div ref={searchContainerRef} className="relative w-1/2">
+          <div
+            ref={searchContainerRef}
+            className="relative w-[75%] sm:w-2/3 lg:w-1/2"
+          >
             <input
               ref={searchInputRef}
               type="text"

@@ -1,6 +1,7 @@
+require("dotenv").config();
+
 const express = require("express");
 const cors = require("cors");
-const dotenv = require("dotenv");
 const connectDB = require("./config/db");
 const userRoutes = require("./routes/userRoutes");
 const productRoutes = require("./routes/productRoutes");
@@ -14,17 +15,29 @@ const productAdminRoutes = require("./routes/productAdminRoutes");
 const adminOrderRoutes = require("./routes/adminOrderRoutes");
 
 const app = express();
+
+const isProduction = process.env.NODE_ENV === "production";
+
+const allowedOrigins = [
+  ...(!isProduction ? ["http://localhost:5173", "http://127.0.0.1:5173"] : []),
+  process.env.FRONTEND_URL,
+].filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(null, false);
+    },
+  }),
+);
+
 app.use(express.json());
-app.use(cors()); // will communicate with the react
 
-// to load the environment variables we use
-dotenv.config();
-
-// Port for Backend server
-const PORT = process.env.PORT || 3000;
-
-// Connect to MongoDB
-connectDB();
+const PORT = process.env.PORT || 9000;
 
 app.get("/", (req, res) => {
   res.send("Welcome to Rabbit API!");
@@ -44,6 +57,39 @@ app.use("/api/admin/users", adminRoutes);
 app.use("/api/admin/products", productAdminRoutes);
 app.use("/api/admin/orders", adminOrderRoutes);
 
-app.listen(PORT, () => {
-  console.log(`Server is running on http://localhost:${PORT}`);
-});
+const startServer = async () => {
+  try {
+    const requiredVariables = [
+      "MONGO_URI",
+      "JWT_SECRET",
+      "CLOUDINARY_CLOUD_NAME",
+      "CLOUDINARY_API_KEY",
+      "CLOUDINARY_API_SECRET",
+    ];
+
+    if (isProduction) {
+      requiredVariables.push("FRONTEND_URL");
+    }
+
+    const missingVariables = requiredVariables.filter(
+      (key) => !process.env[key]?.trim(),
+    );
+
+    if (missingVariables.length > 0) {
+      throw new Error(
+        `Missing environment variables: ${missingVariables.join(", ")}`,
+      );
+    }
+
+    await connectDB();
+
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Rabbit API running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Server startup failed:", error.message);
+    process.exit(1);
+  }
+};
+
+startServer();

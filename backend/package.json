@@ -4,8 +4,8 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "start": "node backend/server.js",
-    "dev": "nodemon backend/server.js",
+    "start": "node server.js",
+    "dev": "node --watch server.js",
     "seed": "node seeder.js"
   },
   "keywords": [],
@@ -21,7 +21,6 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.2",
     "multer": "^2.5.0",
-    "nodemon": "^3.1.14",
     "streamifier": "^0.1.1"
   }
 }

@@ -107,27 +107,32 @@ const CartDrawer = ({ drawerOpen, closeCartDrawer }) => {
       )}
 
       <div
-        className={`fixed top-0 left-0 w-3/4 sm:w-1/2 md:w-120 h-full bg-white shadow-lg transform transition-transform duration-300 flex flex-col z-80 ${drawerOpen ? "translate-x-0" : "-translate-x-full pointer-events-none"}`}
+        className={`fixed top-0 left-0 w-full max-w-md md:max-w-120 h-dvh bg-white shadow-lg transform transition-transform duration-300 flex flex-col z-80 ${drawerOpen ? "translate-x-0" : "-translate-x-full pointer-events-none"}`}
       >
         {/* Close Button */}
-        <div className="flex justify-end p-4">
+        <div className="flex justify-end p-3 sm:p-4 shrink-0 border-b border-gray-100">
           <button onClick={closeCartDrawer}>
             <IoMdClose className="h-6 w-6 text-gray-600 cursor-pointer hover:text-black" />
           </button>
         </div>
 
         {/* Cart content with scroll */}
-        <div className="grow p-4 overflow-y-auto">
+        <div className="flex-1 min-h-0 p-3 sm:p-4 overflow-y-auto overflow-x-hidden">
           <h2 className="text-xl font-semibold mb-4">Your Cart</h2>
           {cart && cart?.products?.length > 0 ? (
-            <CartContents cart={cart} userId={userId} guestId={guestId} />
+            <CartContents
+              cart={cart}
+              userId={userId}
+              guestId={guestId}
+              closeCartDrawer={closeCartDrawer}
+            />
           ) : (
             <p>Your cart is empty.</p>
           )}
         </div>
 
         {/* Checkout Button at the bottom */}
-        <div className="p-4 bg-white sticky bottom-0 ">
+        <div className="p-3 sm:p-4 bg-white shrink-0 border-t border-gray-200">
           {cart && cart?.products?.length > 0 && (
             <>
               <button
@@ -138,8 +143,7 @@ const CartDrawer = ({ drawerOpen, closeCartDrawer }) => {
                 {activeReconcileRequestId ? "Validating Cart..." : "Checkout"}
               </button>
               <p className="text-sm tracking-tighter text-gray-500 mt-2 text-center">
-                Shipping, taxes and discount codes will be calculated at
-                checkout.
+                Free shipping. Cash on Delivery available.
               </p>
             </>
           )}

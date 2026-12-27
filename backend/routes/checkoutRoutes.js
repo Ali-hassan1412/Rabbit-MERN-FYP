@@ -218,7 +218,6 @@ router.post("/", protect, async (req, res) => {
       paymentStatus: "pending",
       isPaid: false,
     });
-    console.log(`Checkout created for user: ${req.user._id}`);
     res.status(201).json(newCheckout);
   } catch (error) {
     console.error("Error Creating checkout session:", error);

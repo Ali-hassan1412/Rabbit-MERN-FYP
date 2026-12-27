@@ -12,12 +12,13 @@ const CollectionPage = () => {
   const [searchParams] = useSearchParams();
   const dispatch = useDispatch();
   const { products, loading, error } = useSelector((state) => state.products);
-  const queryParams = Object.fromEntries([...searchParams]);
 
   const sidebarRef = useRef(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
+    const queryParams = Object.fromEntries([...searchParams]);
+
     dispatch(fetchProductsByFilters({ collection, ...queryParams }));
   }, [dispatch, collection, searchParams]);
 
@@ -65,20 +66,27 @@ const CollectionPage = () => {
       {/* mobile Filter Button */}
       <button
         onClick={toggleSidebar}
-        className="lg:hidden border p-2 flex justify-center items-center cursor-pointer"
+        className="lg:hidden mx-4 mt-4 border border-gray-300 rounded-md py-3 flex justify-center items-center cursor-pointer"
       >
         <FaFilter className="mr-2" /> Filters
       </button>
 
       {/* Filter Sidebar */}
+      {isSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/40 z-40 lg:hidden"
+          onClick={() => setIsSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <div
         ref={sidebarRef}
-        className={`${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 z-50 left-0 w-64 bg-white overflow-y-auto transition-transform duration-300 lg:static lg:translate-x-0 lg:w-64 lg:shrink-0`}
+        className={`${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 z-50 left-0 w-72 max-w-[85vw] bg-white shadow-xl lg:shadow-none overflow-y-auto transition-transform duration-300 lg:static lg:translate-x-0 lg:w-64 lg:shrink-0`}
       >
         <FilterSidebar />
       </div>
-      <div className="flex-1 min-w-0 p-4">
-        <h2 className="text-2xl uppercase font-semibold pl-3.5">
+      <div className="flex-1 min-w-0 p-3 sm:p-4 lg:p-6">
+        <h2 className="text-xl sm:text-2xl uppercase font-semibold px-2 sm:px-3.5 mb-3 wrap-break-words">
           {getCollectionTitle()}
         </h2>
 

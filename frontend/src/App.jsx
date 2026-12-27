@@ -15,17 +15,25 @@ import AdminHomePage from "./pages/AdminHomePage";
 import UserManagement from "./components/Admin/UserManagement";
 import ProductManagement from "./components/Admin/ProductManagement";
 import EditProductPage from "./components/Admin/EditProductPage";
+import AddProductPage from "./components/Admin/AddProductPage";
 import OrderManagement from "./components/Admin/OrderManagement";
 
 import { Provider } from "react-redux";
 import store from "./redux/store";
 import ProtectedRoute from "./components/Common/ProtectedRoute";
+import ScrollToTop from "./components/Common/ScrollToTop";
+import NotFoundPage from "./pages/NotFoundPage";
+import FAQs from "./pages/FAQs";
+import Features from "./pages/Features";
+import AboutUs from "./pages/AboutUs";
+import ContactUs from "./pages/ContactUs";
 
 const App = () => {
   return (
     <Provider store={store}>
       {/* We use BrowserRouter for client side rendering which loads specific content based on the URL path. Routes are used to define different routes in the application, and Route is used to define a specific route and its corresponding component. */}
       <BrowserRouter>
+        <ScrollToTop />
         <Toaster
           position="top-right"
           theme="dark"
@@ -57,6 +65,11 @@ const App = () => {
               path="my-orders"
               element={<Navigate to="/profile" replace />}
             />
+            <Route path="faqs" element={<FAQs />} />
+            <Route path="features" element={<Features />} />
+            <Route path="about" element={<AboutUs />} />
+            <Route path="contact" element={<ContactUs />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
           {/* Admin Layout */}
           <Route
@@ -70,6 +83,7 @@ const App = () => {
             <Route index element={<AdminHomePage />} />
             <Route path="users" element={<UserManagement />} />
             <Route path="products" element={<ProductManagement />} />
+            <Route path="products/add" element={<AddProductPage />} />
             <Route path="products/:id/edit" element={<EditProductPage />} />
             <Route path="orders" element={<OrderManagement />} />
           </Route>

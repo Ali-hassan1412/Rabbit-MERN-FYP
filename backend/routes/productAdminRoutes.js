@@ -21,7 +21,10 @@ router.param("id", (req, res, next, id) => {
 // @access Private/Admin
 router.get("/", protect, admin, async (req, res) => {
   try {
-    const products = await Product.find({});
+    const products = await Product.find({}).sort({
+      createdAt: -1,
+      _id: -1,
+    });
     res.json(products);
   } catch (error) {
     console.error(error);
