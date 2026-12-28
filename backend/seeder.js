@@ -7,19 +7,25 @@ const products = require("./data/products");
 
 dotenv.config();
 
-// Connect to mongoDB
-mongoose.connect(process.env.MONGO_URI);
-
-// Function to seed data
-
 const seedData = async () => {
   try {
-    // Clear existing data
-    await Product.deleteMany();
-    await User.deleteMany();
-    await Cart.deleteMany();
+    await mongoose.connect(process.env.MONGO_URI);
 
-    // Create a default admin User
+    const databaseName = mongoose.connection.name;
+
+    console.log("Connected database:", databaseName);
+
+    // Prevent accidental production data deletion
+    if (databaseName !== "rabbit_dev") {
+      throw new Error("Seeding blocked. Only rabbit_dev is allowed.");
+    }
+
+    // Clear existing development data
+    await Product.deleteMany({});
+    await User.deleteMany({});
+    await Cart.deleteMany({});
+
+    // Create development admin
     const createdUser = await User.create({
       name: "Admin User",
       email: "admin@example.com",
@@ -27,21 +33,20 @@ const seedData = async () => {
       role: "admin",
     });
 
-    // Assign the default user ID to each product
-    const userID = createdUser._id;
+    const sampleProducts = products.map((product) => ({
+      ...product,
+      user: createdUser._id,
+    }));
 
-    const sampleProducts = products.map((product) => {
-      return { ...product, user: userID };
-    });
-
-    // Insert the products into the database
     await Product.insertMany(sampleProducts);
 
-    console.log("Product data seeded successfully!");
-    process.exit();
+    console.log("Development data seeded successfully!");
+    console.log("Products inserted:", sampleProducts.length);
   } catch (error) {
-    console.error("Error seeding the data:", error);
-    process.exit(1);
+    console.error("Seeding failed:", error.message);
+    process.exitCode = 1;
+  } finally {
+    await mongoose.disconnect();
   }
 };
 

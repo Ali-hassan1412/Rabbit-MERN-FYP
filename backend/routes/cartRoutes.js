@@ -31,24 +31,35 @@ const isValidQuantity = (quantity, allowZero = false) => {
   return Number.isSafeInteger(quantity) && quantity >= (allowZero ? 0 : 1);
 };
 
-// Calculate total quantity of a product across all cart variants
-const getProductCartQuantity = (cart, productId) => {
-  return (cart?.products || []).reduce((total, item) => {
-    if (item.productId.toString() === productId.toString()) {
-      return total + item.quantity;
-    }
+// Legacy products share stock; variant products have separate stock pools.
+const getStockKey = (product, size, color) =>
+  JSON.stringify(
+    product.inventoryMode === "variant"
+      ? [String(product._id), size, color]
+      : [String(product._id)],
+  );
 
-    return total;
-  }, 0);
+const getAvailableStock = (product, size, color) => {
+  const stock =
+    product.inventoryMode === "variant"
+      ? (product.variants?.find((v) => v.size === size && v.color === color)
+          ?.stock ?? 0)
+      : product.countInStock;
+  if (!isValidQuantity(stock, true)) throw new Error("Invalid product stock.");
+  return stock;
 };
 
-// Validate requested quantity against available stock
-const hasEnoughStock = (product, requestedQuantity) => {
-  return (
-    isValidQuantity(product.countInStock, true) &&
-    isValidQuantity(requestedQuantity, true) &&
-    requestedQuantity <= product.countInStock
-  );
+const getProductCartQuantity = (cart, product, size, color) => {
+  const key = getStockKey(product, size, color);
+  return (cart?.products || []).reduce((total, item) => {
+    if (
+      String(item.productId) === String(product._id) &&
+      getStockKey(product, item.size, item.color) === key
+    ) {
+      return total + item.quantity;
+    }
+    return total;
+  }, 0);
 };
 
 // Helper function to get a cart by user ID or guest ID
@@ -84,18 +95,16 @@ const reconcileCart = async (cart, session) => {
       reason = "Product is no longer available.";
     } else if (!isValidProductVariant(product, item.size, item.color)) {
       reason = "Selected size or color is no longer available.";
-    } else if (!isValidQuantity(product.countInStock, true)) {
-      throw new Error("Invalid product stock.");
     } else if (!isValidQuantity(requestedQuantity)) {
       throw new Error("Invalid cart quantity.");
     } else {
-      const productId = product._id.toString();
+      const productId = getStockKey(product, item.size, item.color);
 
       const alreadyAllocated = allocatedStock.get(productId) || 0;
 
       const availableQuantity = Math.max(
         0,
-        product.countInStock - alreadyAllocated,
+        getAvailableStock(product, item.size, item.color) - alreadyAllocated,
       );
 
       acceptedQuantity = Math.min(requestedQuantity, availableQuantity);
@@ -206,8 +215,8 @@ router.post("/", optionalAuth, async (req, res) => {
     // Determine if the user is logged in or guest
     let cart = await getCart(userId, guestId);
 
-    // Calculate existing quantity across all product variants
-    const existingQuantity = getProductCartQuantity(cart, product._id);
+    // Calculate existing quantity within the relevant stock pool
+    const existingQuantity = getProductCartQuantity(cart, product, size, color);
     const requestedQuantity = existingQuantity + quantity;
 
     // Prevent combined quantity overflow
@@ -218,17 +227,18 @@ router.post("/", optionalAuth, async (req, res) => {
     }
 
     // Validate available product stock
-    if (!hasEnoughStock(product, requestedQuantity)) {
-      const availableQuantity = isValidQuantity(product.countInStock, true)
-        ? Math.max(0, product.countInStock - existingQuantity)
-        : 0;
+    if (requestedQuantity > getAvailableStock(product, size, color)) {
+      const availableQuantity = Math.max(
+        0,
+        getAvailableStock(product, size, color) - existingQuantity,
+      );
 
       return res.status(400).json({
         code: "INSUFFICIENT_STOCK",
         message:
           availableQuantity === 0
-            ? "No additional stock is available for this product."
-            : `You can only add ${availableQuantity} more unit(s) of this product.`,
+            ? "No additional stock is available for this selection."
+            : `You can only add ${availableQuantity} more unit(s) of this selection.`,
         availableQuantity,
       });
     }
@@ -237,7 +247,7 @@ router.post("/", optionalAuth, async (req, res) => {
     if (cart) {
       const productIndex = cart.products.findIndex(
         (p) =>
-          p.productId.toString() === productId &&
+          p.productId.toString() === String(productId) &&
           p.size === size &&
           p.color === color,
       );
@@ -314,7 +324,7 @@ router.put("/", optionalAuth, async (req, res) => {
 
     const productIndex = cart.products.findIndex(
       (p) =>
-        p.productId.toString() === productId &&
+        p.productId.toString() === String(productId) &&
         p.size === size &&
         p.color === color,
     );
@@ -346,12 +356,17 @@ router.put("/", optionalAuth, async (req, res) => {
             });
           }
 
-          // Calculate quantity across all variants
-          const existingQuantity = getProductCartQuantity(cart, product._id);
+          // Calculate quantity within the relevant stock pool
+          const existingQuantity = getProductCartQuantity(
+            cart,
+            product,
+            size,
+            color,
+          );
 
-          const otherVariantsQuantity = existingQuantity - currentQuantity;
+          const otherAllocatedQuantity = existingQuantity - currentQuantity;
 
-          const requestedQuantity = otherVariantsQuantity + quantity;
+          const requestedQuantity = otherAllocatedQuantity + quantity;
 
           // Prevent combined quantity overflow
           if (!isValidQuantity(requestedQuantity)) {
@@ -361,13 +376,11 @@ router.put("/", optionalAuth, async (req, res) => {
           }
 
           // Validate available stock
-          if (!hasEnoughStock(product, requestedQuantity)) {
-            const availableQuantity = isValidQuantity(
-              product.countInStock,
-              true,
-            )
-              ? Math.max(0, product.countInStock - otherVariantsQuantity)
-              : 0;
+          if (requestedQuantity > getAvailableStock(product, size, color)) {
+            const availableQuantity = Math.max(
+              0,
+              getAvailableStock(product, size, color) - otherAllocatedQuantity,
+            );
 
             return res.status(400).json({
               code: "INSUFFICIENT_STOCK",
@@ -416,7 +429,7 @@ router.delete("/", optionalAuth, async (req, res) => {
 
     const productIndex = cart.products.findIndex(
       (p) =>
-        p.productId.toString() === productId &&
+        p.productId.toString() === String(productId) &&
         p.size === size &&
         p.color === color,
     );
@@ -590,19 +603,26 @@ router.post("/merge", protect, async (req, res) => {
           throw new Error("Invalid guest cart quantity.");
         }
 
-        // Calculate existing quantity across all variants
-        const existingQuantity = getProductCartQuantity(
-          targetCart,
-          guestItem.productId,
-        );
+        // Calculate existing quantity within the relevant stock pool
+        const existingQuantity = product
+          ? getProductCartQuantity(
+              targetCart,
+              product,
+              guestItem.size,
+              guestItem.color,
+            )
+          : 0;
 
         // Calculate remaining available stock for a valid variant
         const availableQuantity =
           product &&
           isValidProductVariant(product, guestItem.size, guestItem.color) &&
-          isValidQuantity(product.countInStock, true) &&
           isValidQuantity(existingQuantity, true)
-            ? Math.max(0, product.countInStock - existingQuantity)
+            ? Math.max(
+                0,
+                getAvailableStock(product, guestItem.size, guestItem.color) -
+                  existingQuantity,
+              )
             : 0;
 
         const acceptedQuantity = Math.min(requestedQuantity, availableQuantity);

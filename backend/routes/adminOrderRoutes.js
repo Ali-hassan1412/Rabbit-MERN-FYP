@@ -3,6 +3,10 @@ const mongoose = require("mongoose");
 const Order = require("../models/Order");
 const Product = require("../models/Product");
 const { protect, admin } = require("../middleware/authMiddleware");
+const {
+  isVariantInventory,
+  getProductVariant,
+} = require("../utils/productValidation");
 
 const router = express.Router();
 
@@ -23,14 +27,150 @@ router.param("id", (req, res, next, id) => {
   next();
 });
 
-// @route GET. /api/admin/orders
-// @desc Get all the orders (admin only)
+// Restore inventory within the order cancellation transaction
+const restoreOrderInventory = async (order, session) => {
+  if (!order.orderItems.length) {
+    throw createOrderError(
+      409,
+      "EMPTY_ORDER",
+      "Cannot restore inventory for an empty order.",
+    );
+  }
+
+  const productQuantities = new Map();
+
+  // Group order items by product and inventory combination
+  for (const item of order.orderItems) {
+    if (
+      !mongoose.isObjectIdOrHexString(item.productId) ||
+      !Number.isSafeInteger(item.quantity) ||
+      item.quantity < 1
+    ) {
+      throw createOrderError(
+        409,
+        "INVALID_ORDER_ITEM",
+        "Order contains invalid inventory information.",
+      );
+    }
+
+    const productId = item.productId.toString();
+    const inventoryMode = item.inventoryMode || "legacy";
+
+    if (!["legacy", "variant"].includes(inventoryMode)) {
+      throw createOrderError(
+        409,
+        "INVALID_INVENTORY_MODE",
+        "Order contains an invalid inventory mode.",
+      );
+    }
+
+    const key =
+      inventoryMode === "variant"
+        ? JSON.stringify([productId, inventoryMode, item.size, item.color])
+        : JSON.stringify([productId, inventoryMode]);
+
+    const quantity =
+      (productQuantities.get(key)?.quantity || 0) + item.quantity;
+
+    if (!Number.isSafeInteger(quantity)) {
+      throw createOrderError(
+        409,
+        "INVALID_QUANTITY",
+        "Combined quantity exceeds the allowed range.",
+      );
+    }
+
+    productQuantities.set(key, {
+      productId,
+      inventoryMode,
+      size: item.size,
+      color: item.color,
+      quantity,
+    });
+  }
+
+  // Restore stock to the original inventory combination
+  for (const item of productQuantities.values()) {
+    const product = await Product.findById(item.productId).session(session);
+
+    if (!product) {
+      throw createOrderError(
+        409,
+        "PRODUCT_NOT_FOUND",
+        "A product no longer exists. Inventory requires manual review.",
+      );
+    }
+
+    const currentMode = isVariantInventory(product) ? "variant" : "legacy";
+
+    // Prevent incorrect restoration after inventory migration
+    if (currentMode !== item.inventoryMode) {
+      throw createOrderError(
+        409,
+        "INVENTORY_MODE_CHANGED",
+        `Inventory mode for ${product.name} has changed. Manual inventory review is required.`,
+      );
+    }
+
+    const restoredStock = product.countInStock + item.quantity;
+
+    if (
+      !Number.isSafeInteger(product.countInStock) ||
+      product.countInStock < 0 ||
+      !Number.isSafeInteger(restoredStock)
+    ) {
+      throw createOrderError(
+        409,
+        "INVALID_STOCK",
+        "Unable to safely restore product inventory.",
+      );
+    }
+
+    if (currentMode === "variant") {
+      const variant = getProductVariant(product, item.size, item.color);
+
+      if (!variant) {
+        throw createOrderError(
+          409,
+          "VARIANT_NOT_FOUND",
+          `The ${item.size} / ${item.color} variant of ${product.name} no longer exists. Manual inventory review is required.`,
+        );
+      }
+
+      const restoredVariantStock = variant.stock + item.quantity;
+
+      if (
+        !Number.isSafeInteger(variant.stock) ||
+        variant.stock < 0 ||
+        !Number.isSafeInteger(restoredVariantStock)
+      ) {
+        throw createOrderError(
+          409,
+          "INVALID_VARIANT_STOCK",
+          "Unable to safely restore variant inventory.",
+        );
+      }
+
+      variant.stock = restoredVariantStock;
+      product.countInStock = restoredStock;
+    } else {
+      // Preserve legacy inventory compatibility
+      product.countInStock = restoredStock;
+    }
+
+    await product.save({ session });
+  }
+};
+
+// @route GET /api/admin/orders
+// @desc Get all orders (Admin only)
 // @access Private/Admin
 router.get("/", protect, admin, async (req, res) => {
   try {
     const orders = await Order.find({})
       .sort({ createdAt: -1, _id: -1 })
       .populate("user", "name email");
+
     res.json(orders);
   } catch (error) {
     console.error(error);
@@ -70,7 +210,7 @@ router.put("/:id", protect, admin, async (req, res) => {
         throw createOrderError(404, "ORDER_NOT_FOUND", "Order not found.");
       }
 
-      // Repeated requests must not restore stock twice
+      // Prevent repeated stock restoration
       if (order.status === status) {
         updatedOrder = order;
         return;
@@ -126,7 +266,6 @@ router.put("/:id", protect, admin, async (req, res) => {
 
       // Handle cancelled orders
       if (status === "Cancelled") {
-        // Shipped products require a separate return process
         if (order.status === "Shipped") {
           throw createOrderError(
             409,
@@ -137,82 +276,7 @@ router.put("/:id", protect, admin, async (req, res) => {
 
         // Restore only confirmed deducted inventory
         if (order.stockDeducted && !order.stockRestored) {
-          const productQuantities = new Map();
-
-          if (!order.orderItems.length) {
-            throw createOrderError(
-              409,
-              "EMPTY_ORDER",
-              "Cannot restore inventory for an empty order.",
-            );
-          }
-
-          // Combine quantities across all variants
-          for (const item of order.orderItems) {
-            if (
-              !mongoose.isObjectIdOrHexString(item.productId) ||
-              !Number.isSafeInteger(item.quantity) ||
-              item.quantity < 1
-            ) {
-              throw createOrderError(
-                409,
-                "INVALID_ORDER_ITEM",
-                "Order contains invalid inventory information.",
-              );
-            }
-
-            const productId = item.productId.toString();
-
-            const quantity =
-              (productQuantities.get(productId) || 0) + item.quantity;
-
-            if (!Number.isSafeInteger(quantity)) {
-              throw createOrderError(
-                409,
-                "INVALID_QUANTITY",
-                "Combined quantity exceeds the allowed range.",
-              );
-            }
-
-            productQuantities.set(productId, quantity);
-          }
-
-          // Restore inventory once per product
-          for (const [productId, quantity] of productQuantities) {
-            const product = await Product.findById(productId).session(session);
-
-            if (!product) {
-              throw createOrderError(
-                409,
-                "PRODUCT_NOT_FOUND",
-                "A product no longer exists. Inventory requires manual review.",
-              );
-            }
-
-            const restoredStock = product.countInStock + quantity;
-
-            if (
-              !Number.isSafeInteger(product.countInStock) ||
-              product.countInStock < 0 ||
-              !Number.isSafeInteger(restoredStock)
-            ) {
-              throw createOrderError(
-                409,
-                "INVALID_STOCK",
-                "Unable to safely restore product inventory.",
-              );
-            }
-
-            await Product.updateOne(
-              { _id: productId },
-              {
-                $inc: {
-                  countInStock: quantity,
-                },
-              },
-              { session },
-            );
-          }
+          await restoreOrderInventory(order, session);
 
           order.stockRestored = true;
           order.stockRestoredAt = now;
@@ -259,4 +323,5 @@ router.delete("/:id", protect, admin, (req, res) => {
       "Permanent order deletion is not allowed. Use order cancellation instead.",
   });
 });
+
 module.exports = router;

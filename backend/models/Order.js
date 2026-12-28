@@ -36,6 +36,14 @@ const orderItemSchema = new mongoose.Schema(
         message: "Quantity must be a positive whole number.",
       },
     },
+
+    // Record the inventory mode used during stock deduction
+    inventoryMode: {
+      type: String,
+      enum: ["legacy", "variant"],
+      default: "legacy",
+      immutable: true,
+    },
   },
   { _id: false },
 );

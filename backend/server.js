@@ -13,10 +13,15 @@ const subscribeRoute = require("./routes/subscribeRoute");
 const adminRoutes = require("./routes/adminRoutes");
 const productAdminRoutes = require("./routes/productAdminRoutes");
 const adminOrderRoutes = require("./routes/adminOrderRoutes");
+const aiRoutes = require("./routes/aiRoutes");
 
 const app = express();
 
 const isProduction = process.env.NODE_ENV === "production";
+
+if (isProduction) {
+  app.set("trust proxy", 1);
+}
 
 const allowedOrigins = [
   ...(!isProduction ? ["http://localhost:5173", "http://127.0.0.1:5173"] : []),
@@ -51,6 +56,9 @@ app.use("/api/checkout", checkoutRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api", subscribeRoute);
+
+// AI Shopping Assistant
+app.use("/api/ai", aiRoutes);
 
 // Admin
 app.use("/api/admin/users", adminRoutes);

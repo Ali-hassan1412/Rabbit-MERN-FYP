@@ -8,6 +8,7 @@ import {
 import { toast } from "sonner";
 import Footer from "../Common/Footer";
 import Header from "../Common/Header";
+import AIChatbot from "../AI/AIChatbot";
 
 const UserLayout = () => {
   const dispatch = useDispatch();
@@ -73,6 +74,8 @@ const UserLayout = () => {
       </main>
 
       <Footer />
+
+      <AIChatbot />
     </>
   );
 };

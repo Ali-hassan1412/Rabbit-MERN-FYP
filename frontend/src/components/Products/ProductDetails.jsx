@@ -94,54 +94,59 @@ const ProductDetailsContent = ({ productFetchId }) => {
   const [quantity, setQuantity] = useState(1);
   const [isButtonDisabled, setIsButtonDisabled] = useState(false);
 
-  // Calculate total product quantity already in the cart
-  const quantityInCart = (cart?.products || []).reduce(
-    (total, item) =>
-      item.productId === productFetchId ? total + item.quantity : total,
-    0,
-  );
-
-  // Calculate remaining available stock
-  const availableStock = Math.max(
-    0,
-    (selectedProduct?.countInStock ?? 0) - quantityInCart,
-  );
-
-  const validQuantity =
-    availableStock === 0 ? 0 : Math.min(Math.max(quantity, 1), availableStock);
-
-  if (quantity !== validQuantity) {
-    setQuantity(validQuantity);
-  }
-
-  if (selectedSize && !selectedProduct?.sizes?.includes(selectedSize)) {
-    setSelectedSize("");
-  }
-
-  if (selectedColor && !selectedProduct?.colors?.includes(selectedColor)) {
-    setSelectedColor("");
-  }
-
-  if (
-    chosenImage &&
-    !selectedProduct?.images?.some((image) => image.url === chosenImage)
-  ) {
-    setMainImage(null);
-  }
-  const isOutOfStock = selectedProduct?.countInStock === 0;
+  const isVariantInventory = selectedProduct?.inventoryMode === "variant";
+  const variants = Array.isArray(selectedProduct?.variants)
+    ? selectedProduct.variants
+    : [];
+  const stockNumber = (value) =>
+    Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  const physicalStock = (size, color) =>
+    isVariantInventory
+      ? stockNumber(
+          variants.find((v) => v.size === size && v.color === color)?.stock,
+        )
+      : stockNumber(selectedProduct?.countInStock);
+  const remainingStock = (size, color) => {
+    const stock = physicalStock(size, color);
+    const inCart = (cart?.products || []).reduce((total, item) => {
+      const itemId = item.productId?._id ?? item.productId;
+      if (String(itemId) !== String(productFetchId)) return total;
+      if (isVariantInventory && (item.size !== size || item.color !== color))
+        return total;
+      return total + stockNumber(item.quantity);
+    }, 0);
+    return Math.max(0, stock - inCart);
+  };
 
   const isSizeValid = selectedProduct?.sizes?.includes(selectedSize) || false;
-
   const isColorValid =
     selectedProduct?.colors?.includes(selectedColor) || false;
-
-  const areOptionsDisabled = isOutOfStock || isButtonDisabled || isCartBusy;
-
+  const hasSelection = isSizeValid && isColorValid;
+  const availableStock =
+    isVariantInventory && !hasSelection
+      ? 0
+      : remainingStock(selectedSize, selectedColor);
+  const isOutOfStock = isVariantInventory
+    ? !variants.some((v) => stockNumber(v.stock) > 0)
+    : stockNumber(selectedProduct?.countInStock) === 0;
+  const isSelectedOutOfStock =
+    hasSelection && physicalStock(selectedSize, selectedColor) === 0;
+  const areOptionsDisabled = isButtonDisabled || isCartBusy;
   const isAddToCartDisabled =
-    areOptionsDisabled ||
-    availableStock === 0 ||
-    quantity < 1 ||
-    quantity > availableStock;
+    areOptionsDisabled || isOutOfStock || !hasSelection || availableStock === 0;
+  const validQuantity =
+    !hasSelection || availableStock === 0
+      ? 0
+      : Math.min(Math.max(quantity, 1), availableStock);
+
+  const handleSelectSize = (size) => {
+    setSelectedSize(size);
+    setQuantity(1);
+  };
+  const handleSelectColor = (color) => {
+    setSelectedColor(color);
+    setQuantity(1);
+  };
 
   useEffect(() => {
     if (productFetchId) {
@@ -152,14 +157,14 @@ const ProductDetailsContent = ({ productFetchId }) => {
 
   // function for inc and dec in Quantity
   const handleQuantityChange = (action) => {
-    if (areOptionsDisabled || availableStock === 0) return;
+    if (areOptionsDisabled || !hasSelection || availableStock === 0) return;
 
-    if (action === "plus" && quantity < availableStock) {
-      setQuantity((prev) => Math.min(prev + 1, availableStock));
+    if (action === "plus" && validQuantity < availableStock) {
+      setQuantity(Math.min(validQuantity + 1, availableStock));
     }
 
-    if (action === "minus" && quantity > 1) {
-      setQuantity((prev) => Math.max(prev - 1, 1));
+    if (action === "minus" && validQuantity > 1) {
+      setQuantity(Math.max(validQuantity - 1, 1));
     }
   };
 
@@ -185,7 +190,7 @@ const ProductDetailsContent = ({ productFetchId }) => {
     dispatch(
       addToCart({
         productId: productFetchId,
-        quantity,
+        quantity: validQuantity,
         size: selectedSize,
         color: selectedColor,
         guestId,
@@ -331,12 +336,15 @@ const ProductDetailsContent = ({ productFetchId }) => {
                   {selectedProduct.colors.map((color) => (
                     <button
                       key={color}
-                      onClick={() => setSelectedColor(color)}
+                      onClick={() => handleSelectColor(color)}
                       disabled={areOptionsDisabled}
+                      title={color}
                       aria-label={color}
-                      aria-pressed={selectedColor === color}
+                      aria-pressed={isColorValid && selectedColor === color}
                       className={`w-8 h-8 rounded-full border border-gray-300 cursor-pointer transition enabled:hover:scale-105 disabled:opacity-40 disabled:cursor-not-allowed ${
-                        selectedColor === color ? "ring-2 ring-blue-500" : ""
+                        isColorValid && selectedColor === color
+                          ? "ring-2 ring-blue-500"
+                          : ""
                       }`}
                       style={{
                         backgroundColor:
@@ -357,11 +365,14 @@ const ProductDetailsContent = ({ productFetchId }) => {
                   {selectedProduct.sizes.map((size) => (
                     <button
                       key={size}
-                      onClick={() => setSelectedSize(size)}
+                      onClick={() => handleSelectSize(size)}
                       disabled={areOptionsDisabled}
-                      aria-pressed={selectedSize === size}
+                      title={size}
+                      aria-pressed={isSizeValid && selectedSize === size}
                       className={`px-4 py-2 rounded border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                        selectedSize === size ? "bg-black text-white" : ""
+                        isSizeValid && selectedSize === size
+                          ? "bg-black text-white"
+                          : ""
                       }`}
                     >
                       {size}
@@ -369,6 +380,19 @@ const ProductDetailsContent = ({ productFetchId }) => {
                   ))}
                 </div>
               </div>
+
+              <p
+                className={`mb-4 text-sm ${isOutOfStock || isSelectedOutOfStock ? "text-red-600" : hasSelection && availableStock > 0 ? "text-green-700" : "text-gray-600"}`}
+                aria-live="polite"
+              >
+                {isOutOfStock || isSelectedOutOfStock
+                  ? "Out of stock"
+                  : !hasSelection
+                    ? "Select a size and color to check availability."
+                    : availableStock > 0
+                      ? `${availableStock} available to add`
+                      : "All available stock is already in your cart."}
+              </p>
 
               {/* Quantity */}
               <div className="mb-6">
@@ -378,22 +402,22 @@ const ProductDetailsContent = ({ productFetchId }) => {
                     onClick={() => handleQuantityChange("minus")}
                     disabled={
                       areOptionsDisabled ||
+                      !hasSelection ||
                       availableStock === 0 ||
-                      quantity <= 1
+                      validQuantity <= 1
                     }
                     className="w-11 h-11 flex items-center justify-center bg-gray-200 rounded text-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     -
                   </button>
-                  <span className="text-lg">
-                    {availableStock === 0 ? 0 : quantity}
-                  </span>
+                  <span className="text-lg">{validQuantity}</span>
                   <button
                     onClick={() => handleQuantityChange("plus")}
                     disabled={
                       areOptionsDisabled ||
+                      !hasSelection ||
                       availableStock === 0 ||
-                      quantity >= availableStock
+                      validQuantity >= availableStock
                     }
                     className="w-11 h-11 flex items-center justify-center bg-gray-200 rounded text-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
@@ -408,13 +432,7 @@ const ProductDetailsContent = ({ productFetchId }) => {
                 disabled={isAddToCartDisabled}
                 className="bg-black text-white py-3 px-4 rounded w-full mb-4 text-sm sm:text-base font-medium cursor-pointer enabled:hover:bg-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isButtonDisabled
-                  ? "Adding..."
-                  : isOutOfStock
-                    ? "OUT OF STOCK"
-                    : availableStock === 0
-                      ? "ALL AVAILABLE STOCK IN CART"
-                      : "ADD TO CART"}
+                {isButtonDisabled ? "Adding..." : "ADD TO CART"}
               </button>
 
               {/* Go to Checkout */}
