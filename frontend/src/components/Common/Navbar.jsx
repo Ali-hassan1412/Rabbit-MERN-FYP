@@ -58,7 +58,7 @@ const Navbar = () => {
 
       const scrollDifference = currentScrollY - lastScrollY.current;
 
-      if (Math.abs(scrollDifference) < 8) return;
+      if (Math.abs(scrollDifference) < 4) return;
 
       setNavbarVisible(scrollDifference < 0);
       lastScrollY.current = currentScrollY;
@@ -100,7 +100,7 @@ const Navbar = () => {
     <>
       {/* Navbar Container */}
       <header
-        className={`sticky top-0 z-30 bg-white border-b border-gray-200 transition-[translate] duration-300 ease-in-out motion-reduce:transition-none focus-within:translate-y-0 ${
+        className={`sticky top-0 z-30 bg-white border-b border-gray-200 transition-[translate] duration-300 ease-in-out motion-reduce:transition-none has-focus-visible:translate-y-0 ${
           navbarVisible || drawerOpen || navDrawerOpen || searchOpen
             ? "translate-y-0"
             : "-translate-y-full"

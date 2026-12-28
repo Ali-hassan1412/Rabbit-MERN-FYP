@@ -81,7 +81,7 @@ const CollectionPage = () => {
       )}
       <div
         ref={sidebarRef}
-        className={`${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 z-50 left-0 w-72 max-w-[85vw] bg-white shadow-xl lg:shadow-none overflow-y-auto transition-transform duration-300 lg:static lg:translate-x-0 lg:w-64 lg:shrink-0`}
+        className={`${isSidebarOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 z-50 left-0 w-72 max-w-[85vw] bg-white shadow-xl lg:shadow-none overflow-y-auto transition-transform duration-300 lg:static lg:translate-none lg:z-auto lg:w-64 lg:shrink-0`}
       >
         <FilterSidebar />
       </div>
