@@ -38,6 +38,22 @@ const ProductForm = ({ initialProduct = null, onSubmit, isEdit = false }) => {
   const [colorsInput, setColorsInput] = useState(
     initialProduct?.colors?.join(", ") ?? "",
   );
+  const [inventoryMode, setInventoryMode] = useState(
+    isEdit && initialProduct?.inventoryMode !== "variant"
+      ? "legacy"
+      : "variant",
+  );
+  const [savedInventoryMode, setSavedInventoryMode] = useState(
+    initialProduct?.inventoryMode ?? "legacy",
+  );
+  const [variantStocks, setVariantStocks] = useState(() =>
+    Object.fromEntries(
+      (initialProduct?.variants ?? []).map((v) => [
+        JSON.stringify([v.size, v.color]),
+        String(v.stock),
+      ]),
+    ),
+  );
   const [uploading, setUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
@@ -78,6 +94,45 @@ const ProductForm = ({ initialProduct = null, onSubmit, isEdit = false }) => {
     ];
   };
 
+  const variantRows = parseCommaSeparated(sizesInput).flatMap((size) =>
+    parseCommaSeparated(colorsInput).map((color) => ({
+      size,
+      color,
+      key: JSON.stringify([size, color]),
+    })),
+  );
+  const variants = variantRows.map(({ size, color, key }) => ({
+    size,
+    color,
+    stock: Number(variantStocks[key] ?? "0"),
+  }));
+  const totalStock = variants.reduce((sum, v) => sum + v.stock, 0);
+  const convertingLegacy =
+    isEdit && savedInventoryMode !== "variant" && inventoryMode === "variant";
+
+  const convertingVariant =
+    isEdit && savedInventoryMode === "variant" && inventoryMode === "legacy";
+
+  const [savedStock, setSavedStock] = useState(
+    initialProduct?.countInStock ?? 0,
+  );
+
+  const handleInventoryModeChange = (mode) => {
+    if (mode === inventoryMode) return;
+
+    if (mode === "legacy" && !(isEdit && savedInventoryMode === "legacy")) {
+      setProductData((prev) => ({
+        ...prev,
+        countInStock:
+          isEdit && savedInventoryMode === "variant" ? savedStock : totalStock,
+      }));
+    }
+
+    setInventoryMode(mode);
+    clearError("countInStock");
+    clearError("variants");
+  };
+
   const validateForm = () => {
     const newErrors = {};
 
@@ -108,11 +163,39 @@ const ProductForm = ({ initialProduct = null, onSubmit, isEdit = false }) => {
     }
 
     if (
-      productData.countInStock === "" ||
-      !Number.isSafeInteger(Number(productData.countInStock)) ||
-      Number(productData.countInStock) < 0
+      inventoryMode === "legacy" &&
+      (productData.countInStock === "" ||
+        !Number.isSafeInteger(Number(productData.countInStock)) ||
+        Number(productData.countInStock) < 0)
     ) {
       newErrors.countInStock = "Please enter a valid stock quantity.";
+    }
+
+    if (inventoryMode === "variant") {
+      if (
+        !variants.length ||
+        variantRows.some(
+          ({ key }) =>
+            variantStocks[key] === "" ||
+            !Number.isSafeInteger(Number(variantStocks[key] ?? "0")) ||
+            Number(variantStocks[key] ?? "0") < 0,
+        ) ||
+        !Number.isSafeInteger(totalStock)
+      ) {
+        newErrors.variants =
+          "Enter a valid non-negative whole number for every variant.";
+      } else if (
+        Object.entries(variantStocks).some(
+          ([key, value]) =>
+            Number(value) > 0 && !variantRows.some((row) => row.key === key),
+        )
+      ) {
+        newErrors.variants =
+          "Restore removed sizes or colors and set their stock to zero before removing them.";
+      } else if (convertingLegacy && totalStock !== Number(savedStock)) {
+        newErrors.variants =
+          "Allocate exactly the existing legacy stock before converting.";
+      }
     }
 
     if (!productData.sku.trim()) {
@@ -280,7 +363,12 @@ const ProductForm = ({ initialProduct = null, onSubmit, isEdit = false }) => {
         productData.discountPrice === ""
           ? null
           : Number(productData.discountPrice),
-      countInStock: Number(productData.countInStock),
+      inventoryMode,
+      variants: inventoryMode === "variant" ? variants : [],
+      countInStock:
+        inventoryMode === "variant"
+          ? totalStock
+          : Number(productData.countInStock),
       sizes: parseCommaSeparated(sizesInput),
       colors: parseCommaSeparated(colorsInput),
     };
@@ -289,7 +377,18 @@ const ProductForm = ({ initialProduct = null, onSubmit, isEdit = false }) => {
     setIsSubmitting(true);
 
     try {
-      await onSubmit(newProductData);
+      const savedProduct = await onSubmit(newProductData);
+      setSavedInventoryMode(savedProduct?.inventoryMode ?? inventoryMode);
+      if (inventoryMode === "legacy") setVariantStocks({});
+      if (savedProduct?.countInStock !== undefined) {
+        setSavedStock(savedProduct.countInStock);
+      }
+      if (savedProduct?.countInStock !== undefined) {
+        setProductData((prev) => ({
+          ...prev,
+          countInStock: savedProduct.countInStock,
+        }));
+      }
 
       toast.success(
         isEdit
@@ -456,28 +555,40 @@ const ProductForm = ({ initialProduct = null, onSubmit, isEdit = false }) => {
             </div>
 
             {/* Stock */}
-            <div>
-              <label
-                htmlFor="countInStock"
-                className="block font-semibold mb-2"
-              >
-                Count in Stock *
-              </label>
+            {inventoryMode === "legacy" ? (
+              <div>
+                <label
+                  htmlFor="countInStock"
+                  className="block font-semibold mb-2"
+                >
+                  Count in Stock *
+                </label>
 
-              <input
-                id="countInStock"
-                type="number"
-                name="countInStock"
-                value={productData.countInStock}
-                onChange={handleChange}
-                className={getInputClass("countInStock")}
-                aria-invalid={!!errors.countInStock}
-                placeholder="Enter stock quantity"
-                min={0}
-                step={1}
-                required
-              />
-            </div>
+                <input
+                  id="countInStock"
+                  type="number"
+                  name="countInStock"
+                  readOnly={convertingVariant}
+                  value={productData.countInStock}
+                  onChange={handleChange}
+                  className={getInputClass("countInStock")}
+                  aria-invalid={!!errors.countInStock}
+                  placeholder="Enter stock quantity"
+                  min={0}
+                  step={1}
+                  required
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="block font-semibold mb-2">
+                  Total stock (automatic)
+                </label>
+                <div className="border border-gray-200 rounded-md p-2.5 bg-gray-50">
+                  {totalStock}
+                </div>
+              </div>
+            )}
 
             {/* SKU */}
             <div>
@@ -647,6 +758,147 @@ const ProductForm = ({ initialProduct = null, onSubmit, isEdit = false }) => {
               </p>
             </div>
           </div>
+
+          {/* Variant Inventory */}
+          <section className="mb-6 border border-gray-300 rounded-lg p-4 space-y-4">
+            <h3 className="text-lg font-semibold">Inventory Management</h3>
+            <div className="flex flex-wrap gap-4">
+              {[
+                ["variant", "Variant Inventory"],
+                ["legacy", "Legacy Inventory"],
+              ].map(([mode, label]) => (
+                <label
+                  key={mode}
+                  className="flex items-center gap-2 cursor-pointer"
+                >
+                  <input
+                    type="radio"
+                    name="inventoryMode"
+                    value={mode}
+                    checked={inventoryMode === mode}
+                    onChange={() => handleInventoryModeChange(mode)}
+                    className="accent-black cursor-pointer"
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            {inventoryMode === "legacy" ? (
+              <div className="space-y-3">
+                <p className="text-sm text-gray-600">
+                  Legacy inventory: {productData.countInStock} units shared
+                  across all sizes and colors.
+                </p>
+                {convertingVariant && (
+                  <p className="text-sm text-gray-600">
+                    The saved total stock will be preserved. Save the conversion
+                    first, then edit the shared stock if needed. Individual
+                    variant quantities will be removed when you save.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <>
+                {convertingLegacy && (
+                  <p className="text-sm">
+                    Allocate all {savedStock} existing units. Remaining:{" "}
+                    {Number(savedStock) - totalStock}.
+                  </p>
+                )}
+                <p className="text-sm text-gray-600">
+                  Enter stock for each size and color. New combinations start at
+                  zero. Set stock to zero before removing a size or color.
+                </p>
+                {!variantRows.length ? (
+                  <p className="text-sm text-gray-500">
+                    Enter sizes and colors above to generate combinations.
+                  </p>
+                ) : (
+                  <div className="max-w-full overflow-x-auto">
+                    <table className="w-full text-sm text-left whitespace-nowrap">
+                      <thead className="bg-gray-100">
+                        <tr>
+                          <th scope="col" className="p-3">
+                            Size
+                          </th>
+                          {parseCommaSeparated(colorsInput).map((color) => (
+                            <th
+                              key={color}
+                              scope="col"
+                              className="p-3 text-center"
+                            >
+                              {color}
+                            </th>
+                          ))}
+                          <th scope="col" className="p-3 text-right">
+                            Total
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {parseCommaSeparated(sizesInput).map((size) => (
+                          <tr key={size} className="border-b border-gray-200">
+                            <th scope="row" className="p-3 font-medium">
+                              {size}
+                            </th>
+                            {parseCommaSeparated(colorsInput).map((color) => {
+                              const key = JSON.stringify([size, color]);
+                              return (
+                                <td key={key} className="p-2 text-center">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={1}
+                                    aria-label={`Stock for ${size} / ${color}`}
+                                    className="w-24 border border-gray-300 rounded p-2 text-center"
+                                    value={variantStocks[key] ?? "0"}
+                                    onChange={(e) => {
+                                      const value = e.target.value;
+                                      setVariantStocks((prev) => ({
+                                        ...prev,
+                                        [key]: value,
+                                      }));
+                                      clearError("variants");
+                                    }}
+                                  />
+                                </td>
+                              );
+                            })}
+                            <td className="p-3 text-right font-medium">
+                              {variants
+                                .filter((v) => v.size === size)
+                                .reduce((sum, v) => sum + v.stock, 0)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-gray-100 font-semibold">
+                        <tr>
+                          <th scope="row" className="p-3">
+                            Total
+                          </th>
+                          {parseCommaSeparated(colorsInput).map((color) => (
+                            <td key={color} className="p-3 text-center">
+                              {variants
+                                .filter((v) => v.color === color)
+                                .reduce((sum, v) => sum + v.stock, 0)}
+                            </td>
+                          ))}
+                          <td className="p-3 text-right">{totalStock}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+                <p className="font-semibold">Total stock: {totalStock}</p>
+                {errors.variants && (
+                  <p role="alert" className="text-sm text-red-600">
+                    {errors.variants}
+                  </p>
+                )}
+              </>
+            )}
+          </section>
 
           {/* Image Upload */}
           <div className="mb-6">

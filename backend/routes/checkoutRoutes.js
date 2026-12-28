@@ -1,6 +1,11 @@
 const express = require("express");
 const mongoose = require("mongoose");
-const { isValidProductVariant } = require("../utils/productValidation");
+const {
+  isValidProductVariant,
+  isVariantInventory,
+  getAvailableStock,
+  getInventoryKey,
+} = require("../utils/productValidation");
 const Checkout = require("../models/Checkout");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
@@ -21,15 +26,6 @@ const createCheckoutError = (status, code, message) => {
 // Validate product quantity
 const isValidQuantity = (quantity, allowZero = false) => {
   return Number.isSafeInteger(quantity) && quantity >= (allowZero ? 0 : 1);
-};
-
-// Validate requested quantity against available stock
-const hasEnoughStock = (product, requestedQuantity) => {
-  return (
-    isValidQuantity(product.countInStock, true) &&
-    isValidQuantity(requestedQuantity) &&
-    requestedQuantity <= product.countInStock
-  );
 };
 
 // Compare cart and checkout items regardless of their order
@@ -133,9 +129,9 @@ router.post("/", protect, async (req, res) => {
       }
 
       // Calculate combined quantity across all variants
-      const productId = product._id.toString();
+      const inventoryKey = getInventoryKey(product, item.size, item.color);
 
-      const existingQuantity = productQuantities.get(productId) || 0;
+      const existingQuantity = productQuantities.get(inventoryKey) || 0;
 
       const requestedQuantity = existingQuantity + item.quantity;
 
@@ -148,18 +144,18 @@ router.post("/", protect, async (req, res) => {
       }
 
       // Validate available product stock
-      if (!hasEnoughStock(product, requestedQuantity)) {
+      if (
+        requestedQuantity > getAvailableStock(product, item.size, item.color)
+      ) {
         return res.status(400).json({
           code: "INSUFFICIENT_STOCK",
           message: `Insufficient stock for ${product.name}. Please update your cart.`,
-          availableQuantity: isValidQuantity(product.countInStock, true)
-            ? product.countInStock
-            : 0,
+          availableQuantity: getAvailableStock(product, item.size, item.color),
         });
       }
 
       // Store combined product quantity
-      productQuantities.set(productId, requestedQuantity);
+      productQuantities.set(inventoryKey, requestedQuantity);
 
       const price = getEffectivePrice(product);
 
@@ -370,10 +366,10 @@ router.post("/:id/finalize", protect, async (req, res) => {
           );
         }
 
-        const productId = product._id.toString();
+        const inventoryKey = getInventoryKey(product, item.size, item.color);
 
         const existingQuantity =
-          productQuantities.get(productId)?.quantity || 0;
+          productQuantities.get(inventoryKey)?.quantity || 0;
 
         const requestedQuantity = existingQuantity + item.quantity;
 
@@ -385,7 +381,9 @@ router.post("/:id/finalize", protect, async (req, res) => {
           );
         }
 
-        if (!hasEnoughStock(product, requestedQuantity)) {
+        if (
+          requestedQuantity > getAvailableStock(product, item.size, item.color)
+        ) {
           throw createCheckoutError(
             400,
             "INSUFFICIENT_STOCK",
@@ -403,9 +401,13 @@ router.post("/:id/finalize", protect, async (req, res) => {
           );
         }
 
-        productQuantities.set(productId, {
+        productQuantities.set(inventoryKey, {
           quantity: requestedQuantity,
           name: product.name,
+          productId: product._id,
+          size: item.size,
+          color: item.color,
+          inventoryMode: isVariantInventory(product) ? "variant" : "legacy",
         });
       }
 
@@ -453,28 +455,31 @@ router.post("/:id/finalize", protect, async (req, res) => {
         );
       }
 
-      // Deduct stock once per product
-      for (const [productId, productData] of productQuantities) {
-        const updatedProduct = await Product.findOneAndUpdate(
-          {
-            _id: productId,
-            isPublished: true,
-            countInStock: {
-              $gte: productData.quantity,
-            },
-          },
-          {
-            $inc: {
-              countInStock: -productData.quantity,
-            },
-          },
-          {
-            session,
-            returnDocument: "after",
-          },
-        );
+      // Deduct stock atomically for each inventory bucket.
+      for (const productData of productQuantities.values()) {
+        const { productId, quantity, size, color, inventoryMode } = productData;
+        const filter = {
+          _id: productId,
+          isPublished: true,
+          countInStock: { $gte: quantity },
+          inventoryMode:
+            inventoryMode === "variant" ? "variant" : { $in: ["legacy", null] },
+        };
+        const increments = { countInStock: -quantity };
 
-        if (!updatedProduct) {
+        if (inventoryMode === "variant") {
+          filter.variants = {
+            $elemMatch: { size, color, stock: { $gte: quantity } },
+          };
+          increments["variants.$.stock"] = -quantity;
+        }
+
+        const result = await Product.updateOne(
+          filter,
+          { $inc: increments },
+          { session },
+        );
+        if (result.modifiedCount !== 1) {
           throw createCheckoutError(
             400,
             "INSUFFICIENT_STOCK",
@@ -483,13 +488,25 @@ router.post("/:id/finalize", protect, async (req, res) => {
         }
       }
 
+      const orderItems = checkout.checkoutItems.map((item) => {
+        const variantKey = JSON.stringify([
+          item.productId.toString(),
+          item.size,
+          item.color,
+        ]);
+        const legacyKey = JSON.stringify([item.productId.toString()]);
+        const inventory =
+          productQuantities.get(variantKey) || productQuantities.get(legacyKey);
+        return { ...item.toObject(), inventoryMode: inventory.inventoryMode };
+      });
+
       // Create order within the transaction
       const [createdOrder] = await Order.create(
         [
           {
             checkoutId: checkout._id,
             user: checkout.user,
-            orderItems: checkout.checkoutItems,
+            orderItems,
             shippingAddress: checkout.shippingAddress,
             paymentMethod: checkout.paymentMethod,
             totalPrice: checkout.totalPrice,

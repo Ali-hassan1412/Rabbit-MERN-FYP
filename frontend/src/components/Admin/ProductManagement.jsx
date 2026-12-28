@@ -8,6 +8,26 @@ import {
   fetchAdminProducts,
 } from "../../redux/slices/adminProductSlice";
 
+const InventorySummary = ({ product }) => {
+  const isVariant = product.inventoryMode === "variant";
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const stock = product.countInStock ?? 0;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <span
+        className={`px-2.5 py-1 rounded-full text-xs font-medium ${stock > 0 ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+      >
+        {stock > 0 ? `${stock} in stock` : "Out of stock"}
+      </span>
+      <span className="text-xs text-gray-500">
+        {isVariant
+          ? `${variants.filter((v) => v.stock > 0).length}/${variants.length} variants in stock`
+          : "Legacy inventory"}
+      </span>
+    </div>
+  );
+};
+
 const ProductManagement = () => {
   const dispatch = useDispatch();
   const deleteLock = useRef(false);
@@ -197,17 +217,7 @@ const ProductManagement = () => {
                 <div className="flex justify-between items-center gap-3 text-sm">
                   <span className="text-gray-500">Stock</span>
 
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium ${
-                      product.countInStock > 0
-                        ? "bg-green-100 text-green-700"
-                        : "bg-red-100 text-red-700"
-                    }`}
-                  >
-                    {product.countInStock > 0
-                      ? `${product.countInStock} in stock`
-                      : "Out of stock"}
-                  </span>
+                  <InventorySummary product={product} />
                 </div>
               </div>
 
@@ -263,6 +273,7 @@ const ProductManagement = () => {
               <th className="py-3 px-4">Name</th>
               <th className="py-3 px-4">Price</th>
               <th className="py-3 px-4">SKU</th>
+              <th className="py-3 px-4">Inventory</th>
               <th className="py-3 px-4 text-center">Actions</th>
             </tr>
           </thead>
@@ -283,6 +294,9 @@ const ProductManagement = () => {
                   </td>
                   <td className="p-4">Rs. {product.price}</td>
                   <td className="p-4">{product.sku}</td>
+                  <td className="p-4">
+                    <InventorySummary product={product} />
+                  </td>
                   <td className="p-4">
                     <div className="flex items-center justify-center gap-2">
                       <Link
@@ -319,7 +333,7 @@ const ProductManagement = () => {
               ))
             ) : (
               <tr>
-                <td colSpan={4} className="p-4 text-center text-gray-500">
+                <td colSpan={5} className="p-4 text-center text-gray-500">
                   {searchTerm.trim()
                     ? "No matching products found."
                     : "No products found."}

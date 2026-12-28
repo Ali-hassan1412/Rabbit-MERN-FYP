@@ -29,6 +29,8 @@ const validateProductInput = (req, res, next) => {
     price,
     discountPrice,
     countInStock,
+    inventoryMode,
+    variants,
     sizes,
     colors,
     images,
@@ -95,6 +97,48 @@ const validateProductInput = (req, res, next) => {
       Number(countInStock) < 0)
   ) {
     return invalid("Stock must be a non-negative whole number.");
+  }
+
+  // Validate variant inventory input before Mongoose casting.
+  if (
+    inventoryMode !== undefined &&
+    !["legacy", "variant"].includes(inventoryMode)
+  ) {
+    return invalid("Invalid inventory mode.");
+  }
+
+  if (variants !== undefined) {
+    if (!Array.isArray(variants)) {
+      return invalid("Variants must be an array.");
+    }
+
+    const combinations = new Set();
+    let totalStock = 0;
+    for (const variant of variants) {
+      if (
+        !variant ||
+        typeof variant !== "object" ||
+        Array.isArray(variant) ||
+        typeof variant.size !== "string" ||
+        !variant.size.trim() ||
+        typeof variant.color !== "string" ||
+        !variant.color.trim() ||
+        !isValidPriceInput(variant.stock) ||
+        !Number.isSafeInteger(Number(variant.stock)) ||
+        Number(variant.stock) < 0
+      ) {
+        return invalid(
+          "Each variant requires a valid size, color and non-negative whole stock quantity.",
+        );
+      }
+      const key = JSON.stringify([variant.size.trim(), variant.color.trim()]);
+      if (combinations.has(key))
+        return invalid("Duplicate size and color variant.");
+      combinations.add(key);
+      totalStock += Number(variant.stock);
+      if (!Number.isSafeInteger(totalStock))
+        return invalid("Total variant stock is too large.");
+    }
   }
 
   // Validate category
@@ -265,6 +309,8 @@ router.post("/", protect, admin, validateProductInput, async (req, res) => {
       price,
       discountPrice,
       countInStock,
+      inventoryMode,
+      variants,
       category,
       brand,
       sizes,
@@ -287,6 +333,8 @@ router.post("/", protect, admin, validateProductInput, async (req, res) => {
       price,
       discountPrice,
       countInStock,
+      inventoryMode: inventoryMode ?? "variant",
+      variants,
       category,
       brand,
       sizes,
@@ -322,6 +370,8 @@ router.put("/:id", protect, admin, validateProductInput, async (req, res) => {
       price,
       discountPrice,
       countInStock,
+      inventoryMode,
+      variants,
       category,
       brand,
       sizes,
@@ -350,7 +400,35 @@ router.put("/:id", protect, admin, validateProductInput, async (req, res) => {
       product.discountPrice =
         discountPrice !== undefined ? discountPrice : product.discountPrice;
 
-      product.countInStock = countInStock ?? product.countInStock;
+      // Allow explicit conversion in either direction.
+      const previousMode = product.inventoryMode || "legacy";
+      const nextMode = inventoryMode ?? previousMode;
+
+      if (nextMode === "legacy") {
+        if (variants?.length) {
+          return res.status(400).json({
+            code: "PRODUCT_VALIDATION_ERROR",
+            message: "Legacy inventory cannot contain variant records.",
+          });
+        }
+        // Preserve the current total when converting to shared stock.
+        product.countInStock =
+          previousMode === "variant"
+            ? product.countInStock
+            : (countInStock ?? product.countInStock);
+        product.variants = [];
+      } else {
+        if (previousMode === "legacy" && !variants?.length) {
+          return res.status(400).json({
+            code: "PRODUCT_VALIDATION_ERROR",
+            message:
+              "Allocate stock to size and color variants before converting.",
+          });
+        }
+        if (variants !== undefined) product.variants = variants;
+        // Product validation calculates countInStock from variants.
+      }
+      product.inventoryMode = nextMode;
       product.category = category ?? product.category;
       product.brand = brand ?? product.brand;
       product.sizes = sizes ?? product.sizes;
