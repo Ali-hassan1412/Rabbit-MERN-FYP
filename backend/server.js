@@ -13,6 +13,7 @@ const subscribeRoute = require("./routes/subscribeRoute");
 const adminRoutes = require("./routes/adminRoutes");
 const productAdminRoutes = require("./routes/productAdminRoutes");
 const adminOrderRoutes = require("./routes/adminOrderRoutes");
+const aiRoutes = require("./routes/aiRoutes");
 
 const app = express();
 
@@ -51,6 +52,9 @@ app.use("/api/checkout", checkoutRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api", subscribeRoute);
+
+// AI Shopping Assistant
+app.use("/api/ai", aiRoutes);
 
 // Admin
 app.use("/api/admin/users", adminRoutes);
