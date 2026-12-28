@@ -130,13 +130,13 @@ const OrderDetailsPage = () => {
                         <img
                           src={item.image || PRODUCT_PLACEHOLDER}
                           alt={item.name}
-                          className="w-10 h-12 sm:w-12 sm:h-12 shrink-0 object-cover rounded-md mr-2 sm:mr-4"
+                          className="w-24 h-30 shrink-0 object-cover rounded-md mr-4"
                           onError={handleProductImageError}
                         />
                         <div>
                           <Link
                             to={`/product/${item.productId}`}
-                            className="text-blue-500 hover:underline"
+                            className="text-black font-semibold hover:underline"
                           >
                             {item.name}
                           </Link>
@@ -178,7 +178,7 @@ const OrderDetailsPage = () => {
                     <img
                       src={item.image || PRODUCT_PLACEHOLDER}
                       alt={item.name}
-                      className="w-14 h-20 sm:w-20 sm:h-24 object-cover rounded-md border border-gray-200"
+                      className="w-20 h-28 sm:w-24 sm:h-32 object-cover rounded-md border border-gray-200"
                       onError={handleProductImageError}
                     />
 

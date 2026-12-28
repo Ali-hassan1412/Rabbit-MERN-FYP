@@ -65,7 +65,7 @@ const MyOrdersPage = () => {
                 <img
                   src={order.orderItems?.[0]?.image || PRODUCT_PLACEHOLDER}
                   alt={order.orderItems?.[0]?.name || "Order product"}
-                  className="w-16 h-20 shrink-0 object-cover rounded-md"
+                  className="w-20 h-28 sm:w-24 sm:h-32 shrink-0 object-cover rounded-md"
                   onError={handleProductImageError}
                 />
 
@@ -129,7 +129,7 @@ const MyOrdersPage = () => {
                     <img
                       src={order.orderItems?.[0]?.image || PRODUCT_PLACEHOLDER}
                       alt={order.orderItems?.[0]?.name || "Order product"}
-                      className="w-10 h-10 sm:w-12 object-cover rounded-lg"
+                      className="w-24 h-30 min-w-24 object-cover rounded-lg"
                       onError={handleProductImageError}
                     />
                   </td>

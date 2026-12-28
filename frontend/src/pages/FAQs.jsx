@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 
 const faqs = [
@@ -32,6 +33,15 @@ const faqs = [
 ];
 
 const FAQs = () => {
+  const [openFAQs, setOpenFAQs] = useState([]);
+
+  const toggleFAQ = (index) => {
+    setOpenFAQs((prev) =>
+      prev.includes(index)
+        ? prev.filter((item) => item !== index)
+        : [...prev, index],
+    );
+  };
   return (
     <section className="container mx-auto px-4 py-10 sm:py-16">
       <div className="max-w-3xl mx-auto">
@@ -44,34 +54,51 @@ const FAQs = () => {
         </p>
 
         <div className="space-y-3">
-          {faqs.map((faq) => (
-            <details
-              key={faq.question}
-              className="group border border-gray-200 rounded-lg"
-            >
-              <summary className="flex items-center justify-between gap-4 p-4 font-medium cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                {faq.question}
+          {faqs.map((faq, index) => {
+            const isOpen = openFAQs.includes(index);
 
-                <span
-                  aria-hidden="true"
-                  className="text-xl shrink-0 group-open:hidden"
+            return (
+              <div
+                key={faq.question}
+                className="border border-gray-200 rounded-lg"
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleFAQ(index)}
+                  aria-expanded={isOpen}
+                  aria-controls={`faq-answer-${index}`}
+                  className="flex items-center justify-between gap-4 p-4 w-full text-left font-medium cursor-pointer"
                 >
-                  +
-                </span>
+                  {faq.question}
 
-                <span
-                  aria-hidden="true"
-                  className="text-xl shrink-0 hidden group-open:inline"
+                  <span
+                    aria-hidden="true"
+                    className={`text-xl shrink-0 transition-transform duration-300 motion-reduce:transition-none ${
+                      isOpen ? "rotate-180" : "rotate-0"
+                    }`}
+                  >
+                    {isOpen ? "−" : "+"}
+                  </span>
+                </button>
+
+                <div
+                  id={`faq-answer-${index}`}
+                  aria-hidden={!isOpen}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none ${
+                    isOpen
+                      ? "grid-rows-[1fr] opacity-100"
+                      : "grid-rows-[0fr] opacity-0"
+                  }`}
                 >
-                  −
-                </span>
-              </summary>
-
-              <p className="px-4 pb-4 text-sm leading-relaxed text-gray-600">
-                {faq.answer}
-              </p>
-            </details>
-          ))}
+                  <div className="overflow-hidden min-h-0">
+                    <p className="px-4 pb-4 text-sm leading-relaxed text-gray-600">
+                      {faq.answer}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         <div className="mt-8 text-center">
