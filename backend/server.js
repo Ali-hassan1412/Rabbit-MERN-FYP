@@ -19,6 +19,10 @@ const app = express();
 
 const isProduction = process.env.NODE_ENV === "production";
 
+if (isProduction) {
+  app.set("trust proxy", 1);
+}
+
 const allowedOrigins = [
   ...(!isProduction ? ["http://localhost:5173", "http://127.0.0.1:5173"] : []),
   process.env.FRONTEND_URL,
